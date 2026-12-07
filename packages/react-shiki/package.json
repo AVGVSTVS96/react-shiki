@@ -73,7 +73,7 @@
   "devDependencies": {
     "@arethetypeswrong/core": "^0.18.5",
     "@testing-library/dom": "^10.4.2",
-    "@testing-library/jest-dom": "^7.0.1",
+    "@testing-library/jest-dom": "^8.0.0",
     "@testing-library/react": "^16.3.3",
     "@tsdown/css": "^0.23.7",
     "@types/hast": "^3.0.5",
