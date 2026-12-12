@@ -5,7 +5,7 @@ packages:
 catalog:
   react: ^19.3.1
   react-dom: ^19.3.1
-  '@types/react': ^19.3.0
+  '@types/react': ^19.3.3
   '@types/react-dom': ^19.3.0
 
 allowBuilds:
