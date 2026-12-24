@@ -2,7 +2,13 @@ import { StrictMode } from 'react';
 import type { ReactNode } from 'react';
 import { hydrateRoot } from 'react-dom/client';
 import { renderToString } from 'react-dom/server';
-import { act, cleanup, render, screen } from '@testing-library/react';
+import {
+  act,
+  cleanup,
+  render,
+  screen,
+  waitFor,
+} from '@testing-library/react';
 import { createHighlighter } from 'shiki';
 import { ShikiError } from 'shiki/core';
 import type { Highlighter, LanguageRegistration } from 'shiki';
@@ -93,7 +99,18 @@ const flush = async () => {
   await act(async () => {});
 };
 
-const deferred = <T,>() => Promise.withResolvers<T>();
+const noop = () => {};
+
+const deferred = <T,>() => {
+  let settle: (value: T) => void = noop;
+
+  // oxlint-disable-next-line promise/avoid-new -- manual promise resolution for out-of-order load tests
+  const promise = new Promise<T>((resolve) => {
+    settle = resolve;
+  });
+
+  return { promise, resolve: settle };
+};
 
 const pointGrammar = (name: string): LanguageRegistration => ({
   name,
@@ -174,7 +191,7 @@ describe('when the language and theme are loaded', () => {
   ])('highlights a later block at once with %s', async (_, props) => {
     const { container } = render(<Bundled code="move 1" {...props} />);
 
-    await vi.waitFor(() => {
+    await waitFor(() => {
       expect(container.querySelector('pre')).not.toBeNull();
     });
 
@@ -278,7 +295,7 @@ describe('when something still has to load', () => {
 
     expect(shownTheme()).toBe('shiki github-dark');
 
-    await vi.waitFor(() => {
+    await waitFor(() => {
       expect(shownTheme()).toBe('shiki nord');
     });
 

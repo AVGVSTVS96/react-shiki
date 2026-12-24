@@ -783,13 +783,17 @@ const CodeHighlight = ({
 
 ## Performance
 
-### When Code Appears
+### Synchronous Rendering
 
-The first time a page uses a language or theme, it has to load, and the component renders nothing until it has. After that, code is highlighted during render: a new block paints highlighted on its first render, and changed code never shows its old version first. This also means React can interrupt a page full of code blocks when you show it in a [transition](https://react.dev/reference/react/startTransition), as the Next.js router does.
+On the first use of a language or theme, highlighting runs asynchronously while Shiki loads the grammar or theme (rendering `null` until ready). Once loaded, highlighting runs synchronously during render:
 
-Blocks render nothing on the server and while hydrating, then highlight right after.
+- New code blocks paint highlighted on their first render with no empty flash or layout shift.
+- Code and theme updates paint directly without flashing stale output.
+- Multiple blocks mounted inside a React [transition](https://react.dev/reference/react/startTransition) (such as Next.js App Router navigations) can be interrupted between blocks to keep the UI responsive.
 
-Output is built straight from Shiki's tokens. `transformers`, `decorations`, `structure: 'inline'`, `mergeWhitespaces: 'never'` and `mergeSameStyleTokens` go through Shiki's slower HAST step instead, with the same result.
+During SSR and hydration, blocks render empty to avoid hydration mismatches, then highlight immediately after hydration.
+
+React elements are constructed directly from Shiki tokens (`codeToTokens`), bypassing the intermediate HAST step. Options that require Shiki's HAST pipeline (`transformers`, `decorations`, `structure: 'inline'`, `mergeWhitespaces: 'never'`, `mergeSameStyleTokens`) automatically fall back to `codeToHast` with identical output.
 
 ### Throttling Real-time Highlighting
 

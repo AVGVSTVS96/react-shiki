@@ -201,48 +201,59 @@ const compare = async (browser: Browser) => {
   const workspace = await serve('workspace');
   const results: Record<string, Record<Variant, Measured[]>> = {};
 
-  for (const journey of flags.journey) {
-    const pair: Record<Variant, Measured[]> = {
-      released: [],
-      workspace: [],
-    };
+  try {
+    for (const journey of flags.journey) {
+      const pair: Record<Variant, Measured[]> = {
+        released: [],
+        workspace: [],
+      };
 
-    for (let run = 0; run < Number(flags.runs); run += 1) {
-      const order: Variant[] = ['released', 'workspace'];
+      for (let run = 0; run < Number(flags.runs); run += 1) {
+        const order: Variant[] = ['released', 'workspace'];
 
-      for (const variant of run % 2 === 0 ? order : order.toReversed()) {
-        const { url } = variant === 'released' ? released : workspace;
-        const slowdown = Number(flags.slowdown);
-        pair[variant].push(await sample(browser, url, journey, slowdown));
+        for (const variant of run % 2 === 0
+          ? order
+          : order.toReversed()) {
+          const { url } = variant === 'released' ? released : workspace;
+          const slowdown = Number(flags.slowdown);
+          pair[variant].push(
+            await sample(browser, url, journey, slowdown)
+          );
+        }
       }
+
+      const markups = new Set(
+        [...pair.released, ...pair.workspace].map(({ markup }) => markup)
+      );
+
+      if (markups.size !== 1) {
+        throw new Error(
+          `${journey}: the versions rendered different HTML`
+        );
+      }
+
+      report(journey, pair.released, pair.workspace);
+      results[journey] = pair;
     }
 
-    const markups = new Set(
-      [...pair.released, ...pair.workspace].map(({ markup }) => markup)
+    await mkdir(`${root}/results`, { recursive: true });
+    await writeFile(
+      `${root}/results/latest.json`,
+      JSON.stringify({ flags, results }, [
+        'flags',
+        'results',
+        ...Object.keys(flags),
+        ...flags.journey,
+        ...Object.keys(variants),
+        ...metrics,
+      ])
     );
-
-    if (markups.size !== 1) {
-      throw new Error(`${journey}: the versions rendered different HTML`);
-    }
-
-    report(journey, pair.released, pair.workspace);
-    results[journey] = pair;
+  } finally {
+    await Promise.all([
+      released.server.close(),
+      workspace.server.close(),
+    ]);
   }
-
-  await mkdir(`${root}/results`, { recursive: true });
-  await writeFile(
-    `${root}/results/latest.json`,
-    JSON.stringify({ flags, results }, [
-      'flags',
-      'results',
-      ...Object.keys(flags),
-      ...flags.journey,
-      ...Object.keys(variants),
-      ...metrics,
-    ])
-  );
-
-  await Promise.all([released.server.close(), workspace.server.close()]);
 };
 
 const checkCounts = async (browser: Browser) => {
@@ -250,27 +261,29 @@ const checkCounts = async (browser: Browser) => {
     flags.variant === 'released' ? 'released' : 'workspace'
   );
 
-  for (const [journey, budget] of Object.entries(budgets)) {
-    const { commits, layoutShift } = await sample(
-      browser,
-      url,
-      journey,
-      1
-    );
+  try {
+    for (const [journey, budget] of Object.entries(budgets)) {
+      const { commits, layoutShift } = await sample(
+        browser,
+        url,
+        journey,
+        1
+      );
 
-    const isOver =
-      commits > budget.commits || layoutShift > budget.layoutShift;
+      const isOver =
+        commits > budget.commits || layoutShift > budget.layoutShift;
 
-    console.log(
-      `${isOver ? '✗' : '✓'} ${journey}: ${commits} React commits (budget ${budget.commits}), ${layoutShift.toFixed(3)} layout shift (budget ${budget.layoutShift})`
-    );
+      console.log(
+        `${isOver ? '✗' : '✓'} ${journey}: ${commits} React commits (budget ${budget.commits}), ${layoutShift.toFixed(3)} layout shift (budget ${budget.layoutShift})`
+      );
 
-    if (isOver) {
-      process.exitCode = 1;
+      if (isOver) {
+        process.exitCode = 1;
+      }
     }
+  } finally {
+    await server.close();
   }
-
-  await server.close();
 };
 
 const browser = await chromium.launch();

@@ -19,10 +19,10 @@ import type {
 import type { HighlighterOptionsFor, OutputFormat } from './types';
 
 /**
- * Options that `renderTokens` honors: react-shiki's own, the ones that only
- * change the tokens, and the ones it applies itself. Everything else, such as
- * transformers, decorations and options future Shiki versions add, is applied
- * by Shiki while it builds its HAST, so it needs that path.
+ * Options supported by the direct token-to-React path (react-shiki options,
+ * tokenization options, and `<pre>` options handled here). Anything else—
+ * transformers, decorations, or future Shiki HAST options—falls back to
+ * `codeToHast`.
  */
 const tokenOptions = new Set<string>([
   'cache',
@@ -174,7 +174,7 @@ const createPre = (
     properties.style = style;
   }
 
-  if (tabindex !== false) {
+  if (tabindex !== false && tabindex != null) {
     properties.tabindex = String(tabindex);
   }
 
@@ -205,7 +205,9 @@ export const renderTokens = (
     startingLineNumber = 1,
   }: HighlighterOptionsFor<OutputFormat>
 ): ReactElement => {
-  const highlighted = new Set(highlightLineNumbers);
+  const highlighted = new Set(
+    highlightLineNumbers.filter(Number.isInteger)
+  );
 
   const lines = result.tokens.flatMap((line, index): ReactNode[] => {
     const tokens =

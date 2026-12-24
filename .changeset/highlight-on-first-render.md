@@ -1,9 +1,11 @@
 ---
-"react-shiki": minor
+"react-shiki": patch
 ---
 
-Perf: code is highlighted during render once its language and theme are loaded. Later blocks paint highlighted on their first render instead of appearing a frame or two late and pushing the page down, changed code no longer shows its old version first, and a page of code blocks opened in a transition blocks the page far less. The first use of a language or theme still renders nothing until it has loaded, and server output is unchanged.
+Perf: highlight synchronously during render once the language and theme are loaded, and build React elements directly from Shiki tokens instead of going through HAST.
 
-React output is now built straight from Shiki's tokens, with the same elements as before. Transformers, decorations and other options that need Shiki's HAST still get it.
-
-Requires Shiki 4.8.2, which highlights two themes for little more than the price of one and has a much faster JavaScript engine.
+- Warm code blocks paint highlighted on their first render with no empty flash or layout shift, and code/theme updates paint without flashing stale output.
+- Mounting multiple blocks inside a React transition (`startTransition`) lets React yield between blocks, reducing main-thread blocking.
+- Cold loads (unloaded language or theme) still load asynchronously, and SSR/hydration output is unchanged.
+- Options that require Shiki's HAST pipeline (`transformers`, `decorations`, `structure: 'inline'`, `mergeWhitespaces: 'never'`, `mergeSameStyleTokens`) fall back to `codeToHast` with identical output.
+- Bumps the `shiki` dependency floor to `^4.8.2`.

@@ -32,9 +32,8 @@ const useMounted = () => {
 };
 
 /**
- * False on the server and while hydrating its HTML, true in every other
- * render. React 16 and 17 can't tell hydration from a normal first render, so
- * there the first render is always false.
+ * Returns `false` during SSR and hydration, and `true` on client renders.
+ * Falls back to a mount effect on React 16/17, which lack `useSyncExternalStore`.
  */
 export const useHydrated: () => boolean =
   'useSyncExternalStore' in React

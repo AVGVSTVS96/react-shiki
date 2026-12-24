@@ -167,14 +167,13 @@ export const useHighlight = <F extends OutputFormat = 'react'>(
 
   const isHydrated = useHydrated();
 
-  // A `delay` spaces out later highlights; there is nothing to wait for
-  // while the block is still empty.
+  // `delay` throttles subsequent updates; highlight immediately while empty.
   const canHighlightNow =
     isHydrated && (!stableOpts.delay || shown.current.result === null);
 
-  // Highlights during render when nothing has to load, so code never paints
-  // empty or stale. On a failure, such as a theme that isn't loaded yet, the
-  // effect loads what is missing and reports what still fails.
+  // Highlight synchronously during render when the highlighter and languages
+  // are already loaded. If highlighting throws (e.g. an unloaded theme), fall
+  // back to the effect to load what's missing or report the error.
   const immediate = useMemo((): HighlightResult<F> => {
     if (!request.resolved.languageId) {
       return null;

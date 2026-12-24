@@ -26,9 +26,9 @@ type HighlighterSource = Pick<
 >;
 
 /**
- * The bundles only hand out their shared highlighter through a promise, so
- * what a factory last resolved to is kept here for `findLoadedHighlighter`.
- * Dynamic grammars have no name to look up, so the loaded ones are remembered.
+ * Bundled factories expose their singleton highlighter asynchronously, so we
+ * record the last resolved instance here for synchronous lookup. Dynamic
+ * grammars have no upfront id to check, so loaded references are tracked too.
  */
 const loaded = new WeakMap<
   HighlighterFactory,
@@ -74,9 +74,9 @@ export const loadHighlighter = async (
 };
 
 /**
- * The highlighter `loadHighlighter` would resolve to, if every language the
- * code needs is already in it. Themes need no check: Shiki throws on one that
- * isn't loaded.
+ * Returns the resolved highlighter synchronously if every language required
+ * for `code` is already loaded. Themes are left to Shiki, which throws if one
+ * is missing.
  */
 export const findLoadedHighlighter = (
   code: string,
