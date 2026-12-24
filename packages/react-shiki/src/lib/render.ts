@@ -92,7 +92,11 @@ const mergeWhitespace = (line: ThemedToken[]): ThemedToken[] => {
 
       merged.push(token);
       whitespace = '';
-    } else if (index < line.length - 1 && content.trim() === '') {
+    } else if (
+      index < line.length - 1 &&
+      content !== '' &&
+      content.trim() === ''
+    ) {
       whitespace += content;
     } else {
       merged.push(
@@ -131,32 +135,6 @@ const toReactStyle = (
   }
 
   return reactStyle;
-};
-
-/**
- * A block has thousands of tokens but only a few distinct styles. Sharing one
- * object per style also lets React skip comparing it on the next render.
- */
-const createStyleLookup = () => {
-  const known = new Map<
-    string | Record<string, string>,
-    CSSProperties | undefined
-  >();
-
-  return (token: ThemedToken): CSSProperties | undefined => {
-    const key =
-      token.htmlStyle ??
-      `${token.color}|${token.bgColor}|${token.fontStyle}`;
-
-    if (!known.has(key)) {
-      known.set(
-        key,
-        toReactStyle(token.htmlStyle ?? getTokenStyleObject(token))
-      );
-    }
-
-    return known.get(key);
-  };
 };
 
 /** Matches how `toJsxRuntime` passes children: none, one, or an array */
@@ -227,7 +205,6 @@ export const renderTokens = (
     startingLineNumber = 1,
   }: HighlighterOptionsFor<OutputFormat>
 ): ReactElement => {
-  const styleOf = createStyleLookup();
   const highlighted = new Set(highlightLineNumbers);
 
   const lines = result.tokens.flatMap((line, index): ReactNode[] => {
@@ -249,7 +226,9 @@ export const renderTokens = (
       'span',
       { className },
       tokens.map((token, position) => {
-        const style = styleOf(token);
+        const style = toReactStyle(
+          token.htmlStyle ?? getTokenStyleObject(token)
+        );
 
         return createElement(
           'span',
