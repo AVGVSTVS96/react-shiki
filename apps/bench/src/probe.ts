@@ -24,6 +24,7 @@ declare global {
 }
 
 const heartbeatMs = 4;
+const journeyTimeoutMs = 30_000;
 
 const startHeartbeat = () => {
   let longest = 0;
@@ -110,6 +111,14 @@ export const measureJourney = async (
 
     if (!acting && pending.length === 0) {
       break;
+    }
+
+    if (performance.now() - start > journeyTimeoutMs) {
+      stopHeartbeat();
+      observer.disconnect();
+      throw new Error(
+        `journey timed out after ${journeyTimeoutMs}ms with ${pending.length} pending update(s)`
+      );
     }
   }
 

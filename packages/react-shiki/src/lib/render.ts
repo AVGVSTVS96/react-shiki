@@ -50,22 +50,31 @@ const tokenOptions = new Set<string>([
   'tabindex',
   'tokenizeMaxLineLength',
   'tokenizeTimeLimit',
-] satisfies (
-  | keyof HighlighterOptionsFor<OutputFormat>
-  | 'colorsRendering'
-)[]);
+] satisfies (keyof HighlighterOptionsFor<OutputFormat>)[]);
 
 export const canRenderTokens = (
   options: HighlighterOptionsFor<OutputFormat>
 ): boolean =>
   options.mergeWhitespaces !== 'never' &&
-  Object.entries(options).every(
-    ([name, value]) =>
-      tokenOptions.has(name) ||
-      value === undefined ||
-      value === false ||
-      (Array.isArray(value) && value.length === 0)
-  );
+  Object.entries(options).every(([name, value]) => {
+    if (value === undefined || tokenOptions.has(name)) {
+      return true;
+    }
+
+    if (name === 'transformers' || name === 'decorations') {
+      return Array.isArray(value) && value.length === 0;
+    }
+
+    if (name === 'mergeSameStyleTokens') {
+      return value === false;
+    }
+
+    if (name === 'structure') {
+      return value === 'classic';
+    }
+
+    return false;
+  });
 
 /** Shiki's `FontStyle` flags for underline (4) and strikethrough (8) */
 const UNDERLINE_OR_STRIKETHROUGH = 12;

@@ -204,7 +204,7 @@ interface HighlighterOptions
     ReactShikiOptions,
     Pick<
       CodeOptionsMultipleThemes<BundledTheme>,
-      'defaultColor' | 'cssVariablePrefix'
+      'defaultColor' | 'cssVariablePrefix' | 'colorsRendering'
     >,
     Omit<CodeToHastOptions, 'lang' | 'theme' | 'themes'>,
     Pick<BundledHighlighterOptions<string, string>, 'langAlias'> {}
@@ -258,7 +258,16 @@ type HighlightResult<F extends OutputFormat = 'react'> =
 type HighlighterOptionsFor<F extends OutputFormat> = Omit<
   HighlighterOptions,
   'outputFormat'
-> & { outputFormat?: F };
+> & {
+  /**
+   * Output format for the highlighted code.
+   * - 'react': Returns React nodes (default, safer)
+   * - 'html': Returns HTML string (rendered via dangerouslySetInnerHTML)
+   * - 'tokens': Returns raw Shiki tokens (`useShikiHighlighter` hook only)
+   * @default 'react'
+   */
+  outputFormat?: F;
+};
 
 type HighlighterFactory = (
   langsToLoad: PreloadLanguage[],

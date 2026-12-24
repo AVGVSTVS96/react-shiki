@@ -783,17 +783,17 @@ const CodeHighlight = ({
 
 ## Performance
 
-### Synchronous Rendering
+### Rendering Performance
 
-On the first use of a language or theme, highlighting runs asynchronously while Shiki loads the grammar or theme (rendering `null` until ready). Once loaded, highlighting runs synchronously during render:
+On React 18 and later, `react-shiki` highlights synchronously during render when the language and theme are already loaded (and neither `delay` nor custom `transformers` are set). New code blocks paint highlighted on their first render without layout shift, and warm updates avoid an extra commit.
 
-- New code blocks paint highlighted on their first render with no empty flash or layout shift.
-- Code and theme updates paint directly without flashing stale output.
-- Multiple blocks mounted inside a React [transition](https://react.dev/reference/react/startTransition) (such as Next.js App Router navigations) can be interrupted between blocks to keep the UI responsive.
+When a language or theme still needs to load, new blocks render empty until loading finishes, and existing blocks retain their previous highlight in the meantime. Passing `delay` or custom `transformers` keeps highlighting in an effect, and React 16/17 still defer the initial highlight.
 
-During SSR and hydration, blocks render empty to avoid hydration mismatches, then highlight immediately after hydration.
+Highlighting large amounts of code is still CPU-bound. When mounting many blocks at once, consider wrapping the update in a React [transition](https://react.dev/reference/react/startTransition) so React can yield between blocks.
 
-React elements are constructed directly from Shiki tokens (`codeToTokens`), bypassing the intermediate HAST step. Options that require Shiki's HAST pipeline (`transformers`, `decorations`, `structure: 'inline'`, `mergeWhitespaces: 'never'`, `mergeSameStyleTokens`) automatically fall back to `codeToHast` with identical output.
+Server-rendered blocks render empty during SSR and hydration, then highlight on the client immediately after.
+
+Default React output is built directly from Shiki tokens (`codeToTokens`), skipping HAST conversion. Options that need Shiki's HAST pipeline (`transformers`, `decorations`, `structure: 'inline'`, `mergeWhitespaces: 'never'`, `mergeSameStyleTokens`) automatically fall back to `codeToHast` with identical output.
 
 ### Throttling Real-time Highlighting
 
