@@ -178,13 +178,15 @@ export const useHighlight = <F extends OutputFormat = 'react'>(
 
   const isHydrated = useHydrated();
 
-  // `delay` throttles subsequent updates; highlight immediately while empty.
+  // Skip synchronous rendering when `delay` is set (keeps mount work
+  // cancellable) or user transformers are supplied (avoids running user
+  // callbacks during speculative renders).
   const canHighlightNow =
-    isHydrated && (!stableOpts.delay || shown.current.result === null);
+    isHydrated && !stableOpts.delay && !stableOpts.transformers?.length;
 
-  // Highlight synchronously during render when the highlighter and languages
-  // are already loaded. If highlighting throws (e.g. an unloaded theme), fall
-  // back to the effect to load what's missing or report the error.
+  // Highlight synchronously during render when the highlighter, languages,
+  // and themes are already loaded. Falls back to the effect when anything
+  // must load or fails.
   const immediate = useMemo((): HighlightResult<F> => {
     if (!request.resolved.languageId) {
       return null;
@@ -215,16 +217,33 @@ export const useHighlight = <F extends OutputFormat = 'react'>(
     timeoutId: undefined,
   });
 
-  useEffect(
-    () => () => {
+  const strictModeCachedKey = useRef<string | undefined>(undefined);
+
+  useEffect(() => {
+    const replayKey = strictModeCachedKey.current;
+
+    if (replayKey !== undefined) {
+      strictModeCachedKey.current = undefined;
+
+      if (cacheRef.current instanceof Map) {
+        cacheRef.current.delete(replayKey);
+      }
+    }
+
+    return () => {
       const { request: shownRequest, result } = shown.current;
 
-      if (shownRequest?.cacheKey && result !== null && result !== '') {
+      if (
+        shownRequest?.cacheKey &&
+        result !== null &&
+        result !== '' &&
+        cacheRef.current?.get(shownRequest.cacheKey) === undefined
+      ) {
         cacheRef.current?.set(shownRequest.cacheKey, result);
+        strictModeCachedKey.current = shownRequest.cacheKey;
       }
-    },
-    []
-  );
+    };
+  }, []);
 
   useEffect(() => {
     const timeouts = timeoutControl.current;
@@ -254,7 +273,6 @@ export const useHighlight = <F extends OutputFormat = 'react'>(
 
     if (immediate !== null) {
       shown.current = { request, result: immediate };
-      timeouts.nextAllowedTime = Date.now() + (delay ?? 0);
     } else if (
       isHydrated &&
       request.resolved.languageId &&
@@ -273,5 +291,11 @@ export const useHighlight = <F extends OutputFormat = 'react'>(
     };
   }, [request, immediate, isHydrated, highlighterFactoryRef]);
 
-  return immediate ?? shown.current.result;
+  const fallback =
+    (shown.current.request?.options.outputFormat ?? 'react') ===
+    (request.options.outputFormat ?? 'react')
+      ? shown.current.result
+      : null;
+
+  return immediate ?? fallback;
 };

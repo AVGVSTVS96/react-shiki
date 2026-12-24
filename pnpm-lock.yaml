@@ -319,7 +319,7 @@ importers:
         specifier: ^2.3.6
         version: 2.3.6(supports-color@7.2.0)
       shiki:
-        specifier: ^4.8.2
+        specifier: ^4.5.0
         version: 4.8.2
       unist-util-visit:
         specifier: ^5.1.0

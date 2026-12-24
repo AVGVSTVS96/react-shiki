@@ -159,9 +159,13 @@ describe(canRenderTokens, () => {
   });
 
   it('leaves options it does not know to Shiki', () => {
-    const options = { delay: 0, fromAFutureShiki: true };
+    const withTrue = { delay: 0, fromAFutureShiki: true };
+    const withFalse = { delay: 0, fromAFutureShiki: false };
+    const withEmptyArray = { delay: 0, fromAFutureShiki: [] };
 
-    expect(canRenderTokens(options)).toBe(false);
+    expect(canRenderTokens(withTrue)).toBe(false);
+    expect(canRenderTokens(withFalse)).toBe(false);
+    expect(canRenderTokens(withEmptyArray)).toBe(false);
   });
 
   it('renders from tokens with every option that only changes them', () => {
@@ -176,6 +180,7 @@ describe(canRenderTokens, () => {
     > = {
       cache: new Map(),
       colorReplacements: {},
+      colorsRendering: 'css-vars',
       cssVariablePrefix: '--a-',
       // oxlint-disable-next-line typescript/no-deprecated -- deprecated, but still honored
       customLanguages: {
@@ -216,6 +221,7 @@ describe(canRenderTokens, () => {
     ['no options', {}],
     ['react-shiki options', { showLineNumbers: true, delay: 50 }],
     ['empty lists', { transformers: [], decorations: [] }],
+    ['classic structure', { structure: 'classic' }],
     [
       'unset options',
       { structure: undefined, mergeSameStyleTokens: false },

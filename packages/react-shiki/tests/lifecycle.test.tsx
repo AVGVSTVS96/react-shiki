@@ -1,4 +1,4 @@
-import { StrictMode } from 'react';
+import { StrictMode, Suspense } from 'react';
 import type { ReactNode } from 'react';
 import { hydrateRoot } from 'react-dom/client';
 import { renderToString } from 'react-dom/server';
@@ -11,7 +11,12 @@ import {
 } from '@testing-library/react';
 import { createHighlighter } from 'shiki';
 import { ShikiError } from 'shiki/core';
-import type { Highlighter, LanguageRegistration } from 'shiki';
+import type {
+  Highlighter,
+  LanguageRegistration,
+  ShikiTransformer,
+  ThemeRegistration,
+} from 'shiki';
 import {
   afterEach,
   beforeAll,
@@ -66,12 +71,19 @@ const Core = ({
 };
 
 let highlighter: Highlighter;
+let nordHighlighter: Highlighter;
 
 beforeAll(async () => {
-  highlighter = await createHighlighter({
-    langs: ['javascript', 'markdown'],
-    themes: ['github-dark', 'github-light'],
-  });
+  [highlighter, nordHighlighter] = await Promise.all([
+    createHighlighter({
+      langs: ['javascript', 'markdown'],
+      themes: ['github-dark', 'github-light'],
+    }),
+    createHighlighter({
+      langs: ['javascript'],
+      themes: ['nord'],
+    }),
+  ]);
 });
 
 afterEach(() => {
@@ -150,6 +162,23 @@ const describeDom = (root: Element) =>
 const delayed = (code: string) => (
   <Core code={code} highlighter={highlighter} delay={100} />
 );
+
+const customTheme = (name: string, bg: string): ThemeRegistration => ({
+  bg,
+  fg: '#ffffff',
+  name,
+  settings: [],
+  type: 'dark',
+});
+
+const Suspend = ({
+  pending,
+}: {
+  pending: Promise<undefined>;
+}): ReactNode => {
+  // oxlint-disable-next-line typescript/only-throw-error -- React Suspense suspends by throwing a promise (React 18 and 19)
+  throw pending;
+};
 
 describe('when the language and theme are loaded', () => {
   it('highlights on the first render, with nothing rendered before it', async () => {
@@ -441,6 +470,105 @@ describe('when something still has to load', () => {
     expect(shownCode()).toContain('x = 1');
     expect(load).not.toHaveBeenCalled();
   });
+
+  it('restores a bundled theme after a custom theme with the same name', async () => {
+    const { rerender } = render(
+      <Bundled code="let a" theme="github-dark" />
+    );
+
+    await screen.findByText('let');
+
+    const bundledBg = screen.getByTestId('code').querySelector('pre')
+      ?.style.backgroundColor;
+
+    rerender(
+      <Bundled
+        code="let a"
+        theme={customTheme('github-dark', '#abcdef')}
+      />
+    );
+
+    await waitFor(() => {
+      expect(
+        screen.getByTestId('code').querySelector('pre')?.style
+          .backgroundColor
+      ).toBe('rgb(171, 205, 239)');
+    });
+
+    rerender(<Bundled code="let a" theme="github-dark" />);
+
+    await waitFor(() => {
+      expect(
+        screen.getByTestId('code').querySelector('pre')?.style
+          .backgroundColor
+      ).toBe(bundledBg);
+    });
+  });
+
+  it('does not mutate a supplied highlighter during a suspended render', () => {
+    const pending = deferred<undefined>();
+
+    const { unmount } = render(
+      <Suspense fallback={<div>loading</div>}>
+        <Core
+          code="let a"
+          highlighter={nordHighlighter}
+          theme={customTheme('nord', '#000000')}
+        />
+        <Suspend pending={pending.promise} />
+      </Suspense>
+    );
+
+    expect(screen.getByText('loading')).toBeInTheDocument();
+    unmount();
+
+    render(
+      <Core code="let a" highlighter={nordHighlighter} theme="nord" />
+    );
+
+    expect(
+      screen.getByTestId('code').querySelector('pre')?.style
+        .backgroundColor
+    ).toBe('rgb(46, 52, 64)');
+  });
+
+  it('runs a user transformer once when switching to an unloaded theme', async () => {
+    let calls = 0;
+
+    const counter: ShikiTransformer = {
+      name: 'counter',
+      preprocess(code) {
+        calls += 1;
+
+        return `${code} ${calls}`;
+      },
+    };
+
+    const { rerender } = render(
+      <Bundled
+        code="first"
+        theme="github-dark"
+        transformers={[counter]}
+      />
+    );
+
+    await waitFor(() => {
+      expect(shownCode()).toBe('first 1');
+    });
+
+    rerender(
+      <Bundled
+        code="second"
+        theme="vitesse-dark"
+        transformers={[counter]}
+      />
+    );
+
+    await waitFor(() => {
+      expect(shownCode()).toBe('second 2');
+    });
+    expect(calls).toBe(2);
+  });
 });
 
 describe('server rendering', () => {
@@ -482,8 +610,11 @@ describe('delay', () => {
     vi.useRealTimers();
   });
 
-  it('highlights the first code at once and spaces out later changes', async () => {
+  it('highlights the first code on the next tick and spaces out later changes', async () => {
     const { rerender } = render(delayed('a'));
+    expect(shownCode()).toBe('');
+
+    await advance(0);
     expect(shownCode()).toBe('a');
 
     await advance(40);
@@ -504,9 +635,20 @@ describe('delay', () => {
     expect(shownCode()).toBe('abcd');
   });
 
+  it('cancels an initial delayed highlight when unmounted immediately', async () => {
+    const tokenize = vi.spyOn(highlighter, 'codeToTokens');
+    const { unmount } = render(delayed('a'));
+    unmount();
+    await advance(1000);
+
+    expect(tokenize).not.toHaveBeenCalled();
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
   it('does not highlight again when nothing changed', async () => {
     const tokenize = vi.spyOn(highlighter, 'codeToTokens');
     const { rerender } = render(delayed('a'));
+    await advance(0);
     rerender(delayed('a'));
     await advance(1000);
 
@@ -516,12 +658,82 @@ describe('delay', () => {
   it('drops a waiting highlight on unmount', async () => {
     const tokenize = vi.spyOn(highlighter, 'codeToTokens');
     const { rerender, unmount } = render(delayed('a'));
+    await advance(0);
     rerender(delayed('ab'));
     unmount();
     await advance(1000);
 
     expect(tokenize).toHaveBeenCalledOnce();
     expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('does not leak previous output across an outputFormat switch while throttled', async () => {
+    const seen: unknown[] = [];
+
+    const FormatSwitch = ({
+      outputFormat,
+    }: {
+      outputFormat: 'react' | 'tokens';
+    }) => {
+      const result = useCoreHighlighter(
+        'let a',
+        'javascript',
+        'github-dark',
+        {
+          delay: 100,
+          highlighter,
+          outputFormat,
+        }
+      );
+
+      seen.push(result);
+
+      return (
+        <div data-testid="code">
+          {result && 'tokens' in result ? 'tokens' : result}
+        </div>
+      );
+    };
+
+    const { rerender } = render(<FormatSwitch outputFormat="tokens" />);
+    await advance(0);
+
+    seen.length = 0;
+    rerender(<FormatSwitch outputFormat="react" />);
+
+    expect(seen).toStrictEqual([null]);
+    expect(shownCode()).toBe('');
+
+    await advance(100);
+    expect(shownCode()).toBe('let a');
+  });
+
+  it('does not reset the throttle window on a cache hit', async () => {
+    const cache: HighlightCache = new Map();
+    render(block('let a', cache)).unmount();
+
+    const { rerender } = render(
+      <Core
+        cache={cache}
+        code="let a"
+        delay={100}
+        highlighter={highlighter}
+      />
+    );
+
+    expect(shownCode()).toBe('let a');
+
+    rerender(
+      <Core
+        cache={cache}
+        code="let b"
+        delay={100}
+        highlighter={highlighter}
+      />
+    );
+
+    await advance(0);
+    expect(shownCode()).toBe('let b');
   });
 });
 
@@ -541,6 +753,24 @@ describe('cache', () => {
     const cache = new Map();
     const { rerender, unmount } = render(block('le', cache));
     rerender(block('let a', cache));
+
+    expect(cache.size).toBe(0);
+
+    unmount();
+
+    expect([...cache.keys()]).toStrictEqual([
+      expect.stringMatching(/\nlet a$/u),
+    ]);
+  });
+
+  it('stores only what was shown at unmount in StrictMode, not streaming partials', () => {
+    const cache = new Map();
+
+    const { rerender, unmount } = render(
+      <StrictMode>{block('le', cache)}</StrictMode>
+    );
+
+    rerender(<StrictMode>{block('let a', cache)}</StrictMode>);
 
     expect(cache.size).toBe(0);
 

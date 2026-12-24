@@ -272,11 +272,19 @@ const checkCounts = async (browser: Browser) => {
       );
 
       const isOver =
-        commits > budget.commits || layoutShift > budget.layoutShift;
+        commits === 0 ||
+        commits > budget.commits ||
+        layoutShift > budget.layoutShift;
 
       console.log(
-        `${isOver ? '✗' : '✓'} ${journey}: ${commits} React commits (budget ${budget.commits}), ${layoutShift.toFixed(3)} layout shift (budget ${budget.layoutShift})`
+        `${isOver ? '✗' : '✓'} ${journey}: ${commits} React commits (budget 1..${budget.commits}), ${layoutShift.toFixed(3)} layout shift (budget ${budget.layoutShift})`
       );
+
+      if (commits === 0) {
+        console.error(
+          `${journey}: React commit counter reported 0 commits; DevTools hook instrumentation may be broken`
+        );
+      }
 
       if (isOver) {
         process.exitCode = 1;
