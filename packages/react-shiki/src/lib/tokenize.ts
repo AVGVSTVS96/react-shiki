@@ -25,14 +25,14 @@ export type Tokenizer = (
 ) => TokensResult;
 
 /**
- * The grammar whose state can be carried from line to line, or `null` if
+ * The loaded grammar and themes that finished lines depend on, or `null` if
  * Shiki can't resume: ANSI has no grammar state, and state is looked up by
  * theme name, so every theme needs a loaded, unique one.
  */
-const findResumableGrammar = (
+const findDependencies = (
   highlighter: HighlighterCore,
   options: CodeToHastOptions
-) => {
+): unknown[] | null => {
   // Highlighters passed in by the user can come from an older Shiki.
   if (!('resolveLangAlias' in highlighter)) {
     return null;
@@ -41,15 +41,19 @@ const findResumableGrammar = (
   const lang = highlighter.resolveLangAlias(options.lang);
 
   if (isPlainLang(lang)) {
-    return lang;
+    return [lang];
   }
 
-  const themes = new Set(
-    'themes' in options ? Object.values(options.themes) : [options.theme]
-  );
+  const themes = [
+    ...new Set(
+      'themes' in options
+        ? Object.values(options.themes)
+        : [options.theme]
+    ),
+  ];
 
   const names = new Set(
-    [...themes].map((theme) =>
+    themes.map((theme) =>
       typeof theme === 'string' ? theme : theme?.name
     )
   );
@@ -58,10 +62,17 @@ const findResumableGrammar = (
 
   const canResume =
     lang !== 'ansi' &&
-    names.size === themes.size &&
+    names.size === themes.length &&
     [...names].every((name) => loadedThemes.includes(name ?? ''));
 
-  return canResume ? highlighter.getLanguage(lang) : null;
+  return canResume
+    ? [
+        highlighter.getLanguage(lang),
+        ...themes.map((theme) =>
+          typeof theme === 'string' ? highlighter.getTheme(theme) : theme
+        ),
+      ]
+    : null;
 };
 
 /**
@@ -70,20 +81,19 @@ const findResumableGrammar = (
  * after it.
  */
 export const createTokenizer = (): Tokenizer => {
-  let grammar: ReturnType<typeof findResumableGrammar> = null;
+  let dependencies: unknown[] | null = null;
   let finished: FinishedLines | undefined;
 
   return (highlighter, code, options) => {
-    const currentGrammar = findResumableGrammar(highlighter, options);
+    const previous = dependencies;
+    dependencies = findDependencies(highlighter, options);
 
-    // Loading an embedded language replaces the grammar that contains it,
-    // which invalidates its earlier state and tokens.
+    // Loading an embedded language replaces the grammar that contains it, and
+    // a custom theme can replace a bundled one of the same name. Both
+    // invalidate the finished lines.
     const canResume =
-      currentGrammar !== null &&
-      currentGrammar === grammar &&
+      dependencies?.every((item, index) => item === previous?.[index]) &&
       code.startsWith(finished?.code ?? '');
-
-    grammar = currentGrammar;
 
     // Code that never grows is tokenized in one go, at no extra cost.
     if (!finished || !canResume) {

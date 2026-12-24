@@ -807,7 +807,7 @@ Pass the code received so far on every update. When it grows, only the unfinishe
 ```
 
 - Applies to React and token output. With `outputFormat: 'tokens'`, finished lines keep the same array between updates, so custom renderers can memoize by line; treat the tokens as read-only.
-- HTML output and options that need the HAST pipeline (see [Synchronous Rendering](#synchronous-rendering)) highlight the full code on every update.
+- HTML output and options that need the HAST pipeline (see [Rendering Performance](#rendering-performance)) highlight the full code on every update.
 - ANSI output, and themes without a unique `name`, are also tokenized in full.
 - Editing or replacing finished lines, or changing the language, theme or options, highlights the full code once.
 - The unfinished line is tokenized again on every update, so a very long single line (e.g. minified code) gains little.

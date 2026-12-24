@@ -266,6 +266,30 @@ describe('every update matches highlighting the whole code at once', () => {
     }
   });
 
+  it('when a custom theme replaces a bundled one halfway', async () => {
+    const highlighter = await createHighlighter({
+      langs: ['tsx'],
+      themes: ['nord', 'github-dark'],
+    });
+
+    const update = stream(highlighter, 'tsx', 'nord');
+
+    update('a');
+    update('a = `x\nb');
+    await highlighter.loadTheme(coloring('string', 'nord'));
+
+    const applyByUsingAnotherTheme = () =>
+      highlighter.codeToTokens('', { lang: 'tsx', theme: 'github-dark' });
+
+    applyByUsingAnotherTheme();
+
+    for (const code of ['a = `x\nb`', 'a = `x\nb`\nc']) {
+      const { actual, expected } = update(code);
+
+      expect(actual).toStrictEqual(expected);
+    }
+  });
+
   it('when the highlighter comes from a Shiki without resolveLangAlias', async () => {
     const older = await createHighlighter({
       langs: ['tsx'],
