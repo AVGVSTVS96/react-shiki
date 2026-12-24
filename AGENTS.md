@@ -8,7 +8,7 @@ A React component and hook for syntax highlighting with Shiki, published to npm 
 - `pnpm fix`: oxlint's fixes, then oxfmt.
 - `pnpm package:dev` / `pnpm playground:dev`: watch-build the package / run the playground.
 - `pnpm --filter react-shiki check:package`: checks the built `dist` (plain Node ESM import, no CSS import in JS, hook-only bundles drop the component and its CSS).
-- `pnpm bench`: compares the workspace build against the published `react-shiki` release in Chromium across six user journeys (`--journey`, `--runs`, `--slowdown`, `--engine`, `--control`). Requires Playwright Chromium.
+- `pnpm bench`: compares the workspace build against the published `react-shiki` release in Chromium across seven user journeys (`--journey`, `--runs`, `--slowdown`, `--engine`, `--control`). Requires Playwright Chromium.
 - `pnpm bench:counts`: checks React commit counts and layout shift against `apps/bench/budgets.json`. Runs in CI.
 - `pnpm changeset`: records a release note for a change to the published package.
 
@@ -32,6 +32,7 @@ A React component and hook for syntax highlighting with Shiki, published to npm 
 | No `any`, `as` or non-null `!` | Ultracite core, type-aware |
 | No fake highlighters, fixed sleeps, spy polling, or flake masking in tests | [Landmines](https://github.com/interfere-inc/landmines) in `oxlint.config.ts` (`allow` counts only shrink) |
 | Token-based rendering matches Shiki's HAST output | `tests/render.test.ts` |
+| Growing code matches highlighting it from scratch, and only unfinished lines are tokenized | `tests/tokenize.test.ts`, `tests/streaming.test.tsx` |
 | Warm renders highlight in one commit without layout shift | `apps/bench/budgets.json` |
 | No comments, except in `packages/react-shiki/src` | `tools/oxlint/no-comments.ts` |
 | A change to the published package carries a changeset | judgment; the Claude review checks it |

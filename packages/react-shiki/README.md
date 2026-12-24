@@ -36,6 +36,7 @@ A performant client-side syntax highlighting component and hook for React, built
     - [Integration with react-markdown](#integration-with-react-markdown)
     - [Handling Inline Code](#handling-inline-code)
   - [Performance](#performance)
+    - [Streaming](#streaming)
     - [Throttling Real-time Highlighting](#throttling-real-time-highlighting)
 <!--toc:end-->
 
@@ -47,7 +48,7 @@ A performant client-side syntax highlighting component and hook for React, built
 - 🖌️ Full support for custom TextMate themes and languages, passed as objects or dynamic imports
 - 🧬 Automatic highlighting of embedded languages (e.g. TypeScript fenced inside Markdown) via Shiki's `guessEmbeddedLanguages`
 - 🔧 Supports passing custom Shiki transformers to the highlighter, in addition to all other options supported by `codeToHast`
-- 🚰 Performant highlighting of streamed code, with optional throttling
+- 🚰 Incremental highlighting of streamed code, with optional throttling
 - 📚 Includes minimal default styles for code blocks
 - 🚀 Shiki dynamically imports only the languages and themes used on a page for optimal performance
 - 🖥️ `ShikiHighlighter` component displays a language label for each code block
@@ -794,6 +795,22 @@ On the first use of a language or theme, highlighting runs asynchronously while 
 During SSR and hydration, blocks render empty to avoid hydration mismatches, then highlight immediately after hydration.
 
 React elements are constructed directly from Shiki tokens (`codeToTokens`), bypassing the intermediate HAST step. Options that require Shiki's HAST pipeline (`transformers`, `decorations`, `structure: 'inline'`, `mergeWhitespaces: 'never'`, `mergeSameStyleTokens`) automatically fall back to `codeToHast` with identical output.
+
+### Streaming
+
+Pass the code received so far on every update. When it grows, only the unfinished last line and newly added lines are tokenized and rendered; finished lines keep their tokens, React elements and DOM nodes. There is nothing to enable, and every update matches highlighting the same code from scratch.
+
+```tsx
+<ShikiHighlighter language="tsx" theme="github-dark">
+  {partialCode}
+</ShikiHighlighter>
+```
+
+- Applies to React and token output. With `outputFormat: 'tokens'`, finished lines keep the same array between updates, so custom renderers can memoize by line; treat the tokens as read-only.
+- HTML output and options that need the HAST pipeline (see [Synchronous Rendering](#synchronous-rendering)) highlight the full code on every update.
+- ANSI output, and themes without a unique `name`, are also tokenized in full.
+- Editing or replacing finished lines, or changing the language, theme or options, highlights the full code once.
+- The unfinished line is tokenized again on every update, so a very long single line (e.g. minified code) gains little.
 
 ### Throttling Real-time Highlighting
 

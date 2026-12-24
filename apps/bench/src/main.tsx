@@ -3,7 +3,8 @@ import { createRoot } from 'react-dom/client';
 import { flushSync } from 'react-dom';
 import { ShikiHighlighter } from 'react-shiki';
 import type { ShikiHighlighterProps } from 'react-shiki';
-import { conversation, longestCode } from './conversation';
+import { Chat, createComponents, startReply, visibleCode } from './chat';
+import { conversation, longestCode, reply } from './conversation';
 import { measureJourney } from './probe';
 import type { Sample } from './probe';
 
@@ -17,13 +18,17 @@ const themes = {
   night: { dark: 'nord', light: 'vitesse-light' },
 };
 
+const components = createComponents({ engine, theme: themes.day });
+
 type View =
   | { name: 'chat'; theme: keyof typeof themes }
   | { name: 'live'; code: string }
+  | { name: 'conversation' }
   | { name: 'home' };
 
 const chunkLength = 24;
 const chunkMs = 16;
+const deltaLength = 8;
 const typed = 'const total = items.map((item) => item.price * 2);\n';
 
 const sleep = async (ms: number) => {
@@ -43,6 +48,10 @@ const App = ({ view }: { view: View }) => {
         {view.code}
       </ShikiHighlighter>
     );
+  }
+
+  if (view.name === 'conversation') {
+    return <Chat components={components} />;
   }
 
   return conversation.map(({ code, language, prose }) => (
@@ -108,6 +117,28 @@ const grow = async (
     }
   });
 
+const blocksLength = () =>
+  blocks().reduce((sum, { textContent }) => sum + textContent.length, 0);
+
+const streamReply = async () => {
+  const before = blocksLength();
+  const { push, end } = await startReply(main);
+
+  return await measureJourney(async (trackUpdate) => {
+    for (let at = 0; at < reply.length; at += deltaLength) {
+      const expected = visibleCode(
+        reply.slice(0, at + deltaLength)
+      ).length;
+
+      trackUpdate(() => blocksLength() - before >= expected);
+      push(reply.slice(at, at + deltaLength));
+      await sleep(chunkMs);
+    }
+
+    end();
+  });
+};
+
 const settle = async (view: View) => {
   flushSync(() => {
     show(view);
@@ -149,6 +180,13 @@ const journeys = {
       await settle({ name: 'home' });
     },
     run: async () => await grow('', longestCode, chunkLength, chunkMs),
+  },
+  'chat with a model': {
+    prepare: async () => {
+      await chat('day');
+      await settle({ name: 'conversation' });
+    },
+    run: streamReply,
   },
   'switch theme': {
     prepare: async () => {

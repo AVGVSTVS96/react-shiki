@@ -17,6 +17,13 @@ import type {
 } from 'shiki';
 
 import type { HighlighterOptionsFor, OutputFormat } from './types';
+import type { Tokenizer } from './tokenize';
+
+/**
+ * Elements of already rendered lines. React skips a line when it gets the
+ * same element again.
+ */
+export type LineElements = WeakMap<ThemedToken[], ReactElement>;
 
 /**
  * Options supported by the direct token-to-React path (react-shiki options,
@@ -203,13 +210,17 @@ export const renderTokens = (
     highlightLineNumbers = [],
     showLineNumbers = false,
     startingLineNumber = 1,
-  }: HighlighterOptionsFor<OutputFormat>
+  }: HighlighterOptionsFor<OutputFormat>,
+  lineElements: LineElements
 ): ReactElement => {
   const highlighted = new Set(
     highlightLineNumbers.filter(Number.isInteger)
   );
 
-  const lines = result.tokens.flatMap((line, index): ReactNode[] => {
+  const renderLine = (
+    line: ThemedToken[],
+    index: number
+  ): ReactElement => {
     const tokens =
       shikiOptions.mergeWhitespaces === false
         ? line
@@ -224,7 +235,7 @@ export const renderTokens = (
       .filter(Boolean)
       .join(' ');
 
-    const element = createElement(
+    return createElement(
       'span',
       { className },
       tokens.map((token, position) => {
@@ -241,6 +252,11 @@ export const renderTokens = (
       }),
       `span-${index}`
     );
+  };
+
+  const lines = result.tokens.flatMap((line, index): ReactNode[] => {
+    const element = lineElements.get(line) ?? renderLine(line, index);
+    lineElements.set(line, element);
 
     return index === 0 ? [element] : ['\n', element];
   });
@@ -278,12 +294,17 @@ export const renderReact = (
   highlighter: HighlighterCore,
   code: string,
   shikiOptions: CodeToHastOptions,
-  options: HighlighterOptionsFor<OutputFormat>
+  options: HighlighterOptionsFor<OutputFormat>,
+  {
+    tokenize,
+    lineElements,
+  }: { tokenize: Tokenizer; lineElements: LineElements }
 ): ReactElement =>
   canRenderTokens(options)
     ? renderTokens(
-        highlighter.codeToTokens(code, shikiOptions),
+        tokenize(highlighter, code, shikiOptions),
         shikiOptions,
-        options
+        options,
+        lineElements
       )
     : toReact(highlighter.codeToHast(code, shikiOptions));

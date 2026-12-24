@@ -1,0 +1,132 @@
+import { isPlainLang } from 'shiki/core';
+import type {
+  CodeToHastOptions,
+  GrammarState,
+  HighlighterCore,
+  ThemedToken,
+  TokensResult,
+} from 'shiki';
+
+interface FinishedLines {
+  code: string;
+  tokens: ThemedToken[][];
+  /** Grammar state after the last finished line */
+  state?: GrammarState;
+}
+
+/**
+ * Tokenizes `code`. While it grows, keeps the tokens of finished lines, by
+ * reference, and tokenizes only from the last line with content.
+ */
+export type Tokenizer = (
+  highlighter: HighlighterCore,
+  code: string,
+  options: CodeToHastOptions
+) => TokensResult;
+
+/**
+ * The grammar whose state can be carried from line to line, or `undefined` if
+ * Shiki can't resume: ANSI has no grammar state, and state is looked up by
+ * theme name, so every theme needs a loaded, unique one.
+ */
+const findResumableGrammar = (
+  highlighter: HighlighterCore,
+  options: CodeToHastOptions
+) => {
+  const lang = highlighter.resolveLangAlias(options.lang);
+
+  if (isPlainLang(lang)) {
+    return lang;
+  }
+
+  const themes = new Set(
+    'themes' in options ? Object.values(options.themes) : [options.theme]
+  );
+
+  const names = new Set(
+    [...themes].map((theme) =>
+      typeof theme === 'string' ? theme : theme?.name
+    )
+  );
+
+  const loadedThemes = highlighter.getLoadedThemes();
+
+  const canResume =
+    lang !== 'ansi' &&
+    names.size === themes.size &&
+    [...names].every((name) => loadedThemes.includes(name ?? ''));
+
+  return canResume ? highlighter.getLanguage(lang) : undefined;
+};
+
+/**
+ * Highlighting is resumed at line boundaries because TextMate grammars never
+ * look past the current line: a finished line can't change when code is added
+ * after it.
+ */
+export const createTokenizer = (): Tokenizer => {
+  let grammar: ReturnType<typeof findResumableGrammar>;
+  let finished: FinishedLines | undefined;
+
+  return (highlighter, code, options) => {
+    const currentGrammar = findResumableGrammar(highlighter, options);
+
+    // Loading an embedded language replaces the grammar that contains it,
+    // which invalidates its earlier state and tokens.
+    const canResume =
+      currentGrammar !== undefined &&
+      currentGrammar === grammar &&
+      code.startsWith(finished?.code ?? '');
+
+    grammar = currentGrammar;
+
+    // Code that never grows is tokenized in one go, at no extra cost.
+    if (!finished || !canResume) {
+      finished = { code: '', tokens: [] };
+
+      return highlighter.codeToTokens(code, options);
+    }
+
+    const tokenizeFrom = (
+      { code: before, state }: FinishedLines,
+      added: string
+    ) => {
+      const result = highlighter.codeToTokens(added, {
+        ...options,
+        grammarState: state ?? options.grammarState,
+      });
+
+      for (const token of result.tokens.flat()) {
+        token.offset += before.length;
+      }
+
+      return result;
+    };
+
+    // Trailing blank lines stay unfinished: Markdown renderers end partial
+    // code with a newline that is gone again in the next update.
+    const added = code.slice(finished.code.length);
+
+    const newlyFinished = added.slice(
+      0,
+      added.trimEnd().lastIndexOf('\n') + 1
+    );
+
+    if (newlyFinished) {
+      const { tokens, grammarState } = tokenizeFrom(
+        finished,
+        newlyFinished
+      );
+
+      finished = {
+        code: finished.code + newlyFinished,
+        tokens: [...finished.tokens, ...tokens.slice(0, -1)],
+        state: grammarState,
+      };
+    }
+
+    const rest = tokenizeFrom(finished, code.slice(finished.code.length));
+
+    return { ...rest, tokens: [...finished.tokens, ...rest.tokens] };
+  };
+};

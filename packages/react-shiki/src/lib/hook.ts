@@ -24,7 +24,10 @@ import { useFeatureStyles } from './styles';
 import { findLoadedHighlighter, loadHighlighter } from './highlighter';
 import { resolveLanguage, resolveLoadedLanguage } from './language';
 import { renderReact } from './render';
+import type { LineElements } from './render';
 import { resolveTheme } from './theme';
+import { createTokenizer } from './tokenize';
+import type { Tokenizer } from './tokenize';
 import { buildShikiOptions } from './options';
 
 interface HighlightRequest<F extends OutputFormat> {
@@ -35,6 +38,8 @@ interface HighlightRequest<F extends OutputFormat> {
     langsToLoad: PreloadLanguage[];
     themesToLoad: Theme[];
     shikiOptions: CodeToHastOptions;
+    tokenize: Tokenizer;
+    lineElements: LineElements;
   };
   options: HighlighterOptionsFor<F>;
 }
@@ -54,9 +59,10 @@ const highlight = <F extends OutputFormat>(
   };
 
   const outputs = {
-    react: () => renderReact(highlighter, code, shikiOptions, options),
+    react: () =>
+      renderReact(highlighter, code, shikiOptions, options, resolved),
     html: () => highlighter.codeToHtml(code, shikiOptions),
-    tokens: () => highlighter.codeToTokens(code, shikiOptions),
+    tokens: () => resolved.tokenize(highlighter, code, shikiOptions),
   } satisfies { [K in OutputFormat]: () => HighlightResultMap[K] };
 
   // Untyped call sites can pass formats outside OutputFormat; degrade to
@@ -123,6 +129,9 @@ export const useHighlight = <F extends OutputFormat = 'react'>(
       langsToLoad,
       themesToLoad: theme.themesToLoad,
       shikiOptions,
+      // Growing code reuses its finished lines until any option changes.
+      tokenize: createTokenizer(),
+      lineElements: new WeakMap(),
     };
   }, [stableLang, stableTheme, stableOpts]);
 

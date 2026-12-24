@@ -1,5 +1,7 @@
 {
   "reopen chat": { "commits": 1, "layoutShift": 0.01 },
   "switch theme": { "commits": 1, "layoutShift": 0.02 },
-  "type in editor": { "commits": 51, "layoutShift": 0 }
+  "type in editor": { "commits": 51, "layoutShift": 0 },
+  "stream reply": { "commits": 202, "layoutShift": 0.01 },
+  "chat with a model": { "commits": 456, "layoutShift": 0.03 }
 }
