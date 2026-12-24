@@ -266,6 +266,23 @@ describe('every update matches highlighting the whole code at once', () => {
     }
   });
 
+  it('when the highlighter comes from a Shiki without resolveLangAlias', async () => {
+    const older = await createHighlighter({
+      langs: ['tsx'],
+      themes: ['github-dark'],
+    });
+
+    Reflect.deleteProperty(older, 'resolveLangAlias');
+
+    const update = stream(older, 'tsx', 'github-dark');
+
+    for (const code of ['a`', 'a`\nb', 'a`\nb\nc`\nd']) {
+      const { actual, expected } = update(code);
+
+      expect(actual).toStrictEqual(expected);
+    }
+  });
+
   it.each<[string, Theme | Themes]>([
     ['has no name', coloring('string')],
     [

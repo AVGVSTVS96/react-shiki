@@ -129,7 +129,9 @@ export const useHighlight = <F extends OutputFormat = 'react'>(
       langsToLoad,
       themesToLoad: theme.themesToLoad,
       shikiOptions,
-      // Growing code reuses its finished lines until any option changes.
+      // Growing code reuses its finished lines until any option changes. Both
+      // are written during render, which is safe: they only save work, and
+      // the tokenizer starts over when the code no longer matches.
       tokenize: createTokenizer(),
       lineElements: new WeakMap(),
     };

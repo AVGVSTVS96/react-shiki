@@ -25,7 +25,7 @@ export type Tokenizer = (
 ) => TokensResult;
 
 /**
- * The grammar whose state can be carried from line to line, or `undefined` if
+ * The grammar whose state can be carried from line to line, or `null` if
  * Shiki can't resume: ANSI has no grammar state, and state is looked up by
  * theme name, so every theme needs a loaded, unique one.
  */
@@ -33,6 +33,11 @@ const findResumableGrammar = (
   highlighter: HighlighterCore,
   options: CodeToHastOptions
 ) => {
+  // Highlighters passed in by the user can come from an older Shiki.
+  if (!('resolveLangAlias' in highlighter)) {
+    return null;
+  }
+
   const lang = highlighter.resolveLangAlias(options.lang);
 
   if (isPlainLang(lang)) {
@@ -56,7 +61,7 @@ const findResumableGrammar = (
     names.size === themes.size &&
     [...names].every((name) => loadedThemes.includes(name ?? ''));
 
-  return canResume ? highlighter.getLanguage(lang) : undefined;
+  return canResume ? highlighter.getLanguage(lang) : null;
 };
 
 /**
@@ -65,7 +70,7 @@ const findResumableGrammar = (
  * after it.
  */
 export const createTokenizer = (): Tokenizer => {
-  let grammar: ReturnType<typeof findResumableGrammar>;
+  let grammar: ReturnType<typeof findResumableGrammar> = null;
   let finished: FinishedLines | undefined;
 
   return (highlighter, code, options) => {
@@ -74,7 +79,7 @@ export const createTokenizer = (): Tokenizer => {
     // Loading an embedded language replaces the grammar that contains it,
     // which invalidates its earlier state and tokens.
     const canResume =
-      currentGrammar !== undefined &&
+      currentGrammar !== null &&
       currentGrammar === grammar &&
       code.startsWith(finished?.code ?? '');
 

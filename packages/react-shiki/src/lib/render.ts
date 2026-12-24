@@ -21,7 +21,8 @@ import type { Tokenizer } from './tokenize';
 
 /**
  * Elements of already rendered lines. React skips a line when it gets the
- * same element again.
+ * same element again. Elements depend on the line's index, so a token array
+ * must never move to another line.
  */
 export type LineElements = WeakMap<ThemedToken[], ReactElement>;
 
@@ -255,8 +256,12 @@ export const renderTokens = (
   };
 
   const lines = result.tokens.flatMap((line, index): ReactNode[] => {
-    const element = lineElements.get(line) ?? renderLine(line, index);
-    lineElements.set(line, element);
+    let element = lineElements.get(line);
+
+    if (!element) {
+      element = renderLine(line, index);
+      lineElements.set(line, element);
+    }
 
     return index === 0 ? [element] : ['\n', element];
   });
