@@ -1,6 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { setTimeout as delay } from 'node:timers/promises';
-import { render, waitFor } from '@testing-library/react';
+import { act, render, waitFor } from '@testing-library/react';
 import { useShikiHighlighter, ShikiHighlighter } from '../src/index';
 
 const HookHarness = () => {
@@ -13,8 +12,6 @@ const HookHarness = () => {
 
   return <div data-testid="out">{out}</div>;
 };
-
-const settleMs = 300;
 
 describe("engine: 'javascript' (every test uses it: the singleton highlighter keeps the first highlight's engine)", () => {
   it('highlights via the hook', async () => {
@@ -47,7 +44,7 @@ describe("engine: 'javascript' (every test uses it: the singleton highlighter ke
     });
     const settled = rendered.mock.calls.length;
 
-    await delay(settleMs);
+    await act(async () => {});
     expect(rendered).toHaveBeenCalledTimes(settled);
   });
 

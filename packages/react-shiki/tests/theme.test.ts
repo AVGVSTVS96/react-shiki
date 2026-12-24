@@ -1,7 +1,7 @@
 import { describe, expect, vi, it } from 'vitest';
 import { resolveTheme, DEFAULT_THEMES } from '../src/lib/theme';
 import type { Themes } from '../src/lib/types';
-import { outOfType } from './fakes';
+import { outOfType } from './out-of-type';
 
 const customTheme = {
   name: 'custom-theme',
@@ -50,9 +50,7 @@ describe(resolveTheme, () => {
   });
 
   it('warns and falls back to defaults for invalid config shape', () => {
-    const warnSpy = vi
-      .spyOn(console, 'warn')
-      .mockImplementation(() => {});
+    const warnSpy = vi.spyOn(console, 'warn');
 
     const result = resolveTheme(
       outOfType<Themes>({

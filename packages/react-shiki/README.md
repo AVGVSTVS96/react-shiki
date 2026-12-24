@@ -783,6 +783,14 @@ const CodeHighlight = ({
 
 ## Performance
 
+### When Code Appears
+
+The first time a page uses a language or theme, it has to load, and the component renders nothing until it has. After that, code is highlighted during render: a new block paints highlighted on its first render, and changed code never shows its old version first. This also means React can interrupt a page full of code blocks when you show it in a [transition](https://react.dev/reference/react/startTransition), as the Next.js router does.
+
+Blocks render nothing on the server and while hydrating, then highlight right after.
+
+Output is built straight from Shiki's tokens. `transformers`, `decorations`, `structure: 'inline'`, `mergeWhitespaces: 'never'` and `mergeSameStyleTokens` go through Shiki's slower HAST step instead, with the same result.
+
 ### Throttling Real-time Highlighting
 
 To reduce highlighting work for frequently changing code:

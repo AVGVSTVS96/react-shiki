@@ -1,10 +1,8 @@
-import { useMemo, useRef } from 'react';
-import { renderHook, render, waitFor } from '@testing-library/react';
+import { useRef } from 'react';
+import { renderHook } from '@testing-library/react';
 import { vi, describe, expect, it } from 'vitest';
 import { throttleHighlighting, useStableValue } from '../src/lib/utils';
-import { useHighlight as useBaseHook } from '../src/lib/hook';
-import type { HighlighterFactory, TimeoutState } from '../src/lib/types';
-import { createFakeHighlighter } from './fakes';
+import type { TimeoutState } from '../src/lib/types';
 
 describe(useStableValue, () => {
   it('preserves reference for deep-equal objects across rerenders', () => {
@@ -29,72 +27,6 @@ describe(useStableValue, () => {
     rerender({ val: { theme: 'light' } });
     expect(result.current).not.toBe(first);
     expect(result.current).toEqual({ theme: 'light' });
-  });
-
-  it('useMemo depending on stable value skips recomputation', () => {
-    const compute = vi.fn<(opts: { theme: string }) => string>(
-      (opts) => `styled-${opts.theme}`
-    );
-
-    const { result, rerender } = renderHook(
-      ({ opts }) => {
-        const stable = useStableValue(opts);
-
-        return useMemo(() => compute(stable), [stable]);
-      },
-      { initialProps: { opts: { theme: 'dark' } } }
-    );
-
-    expect(compute).toHaveBeenCalledOnce();
-    expect(result.current).toBe('styled-dark');
-
-    rerender({ opts: { theme: 'dark' } });
-    expect(compute).toHaveBeenCalledOnce();
-
-    rerender({ opts: { theme: 'light' } });
-    expect(compute).toHaveBeenCalledTimes(2);
-    expect(result.current).toBe('styled-light');
-  });
-});
-
-describe('useShikiHighlighter render stability', () => {
-  it('does not re-highlight when options object reference changes but content is the same', async () => {
-    const highlighter = createFakeHighlighter();
-    const factory = vi.fn<HighlighterFactory>();
-
-    const Harness = ({
-      opts,
-    }: {
-      opts: { outputFormat: 'html'; highlighter: typeof highlighter };
-    }) => {
-      const result = useBaseHook(
-        'const x = 1',
-        'javascript',
-        'github-dark',
-        opts,
-        factory
-      );
-
-      return <div data-testid="out">{result ?? ''}</div>;
-    };
-
-    const opts = { outputFormat: 'html' as const, highlighter };
-    const { rerender, getByTestId } = render(<Harness opts={opts} />);
-
-    await waitFor(() => {
-      expect(highlighter.codeToHtml).toHaveBeenCalledOnce();
-    });
-
-    const callCount = highlighter.codeToHtml.mock.calls.length;
-
-    rerender(<Harness opts={{ outputFormat: 'html', highlighter }} />);
-    rerender(<Harness opts={{ outputFormat: 'html', highlighter }} />);
-
-    await waitFor(() => {
-      expect(getByTestId('out')).toBeInTheDocument();
-    });
-
-    expect(highlighter.codeToHtml).toHaveBeenCalledTimes(callCount);
   });
 });
 

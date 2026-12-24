@@ -9,7 +9,7 @@ import type {
   LanguageRegistration,
   ShikiHighlighterProps,
 } from '../src/index';
-import { outOfType } from './fakes';
+import { outOfType } from './out-of-type';
 
 const codeSample = 'console.log("Hello World");';
 
@@ -249,9 +249,7 @@ describe('ShikiHighlighter Component', () => {
     });
 
     it('warns and falls back to react output when outputFormat is tokens', async () => {
-      const warnSpy = vi
-        .spyOn(console, 'warn')
-        .mockImplementation(() => {});
+      const warnSpy = vi.spyOn(console, 'warn');
 
       const { container } = render(
         <ShikiHighlighter

@@ -4,7 +4,7 @@ import type { ShikiTransformer } from 'shiki';
 import { buildShikiOptions } from '../src/lib/options';
 import { resolveTheme, DEFAULT_THEMES } from '../src/lib/theme';
 import type { Themes } from '../src/lib/types';
-import { outOfType } from './fakes';
+import { outOfType } from './out-of-type';
 
 describe(buildShikiOptions, () => {
   it('builds single-theme options with language passthrough', () => {
@@ -48,9 +48,7 @@ describe(buildShikiOptions, () => {
   });
 
   it('uses default themes for invalid multi-theme input', () => {
-    const warnSpy = vi
-      .spyOn(console, 'warn')
-      .mockImplementation(() => {});
+    const warnSpy = vi.spyOn(console, 'warn');
 
     const options = buildShikiOptions(
       'typescript',

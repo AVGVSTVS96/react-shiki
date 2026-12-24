@@ -13,12 +13,14 @@
     "package:build": "pnpm --filter react-shiki build",
     "playground:dev": "pnpm --filter playground dev",
     "playground:build": "pnpm --filter playground build",
-    "bench": "pnpm --filter react-shiki bench",
+    "bench": "pnpm package:build && pnpm --filter bench bench",
+    "bench:counts": "pnpm package:build && pnpm --filter bench bench:counts",
     "changeset": "changeset",
     "ci:publish": "pnpm package:build && changeset publish"
   },
   "devDependencies": {
     "@changesets/cli": "^3.0.3",
+    "@interfere/landmines": "0.5.0",
     "@oxlint/plugins": "1.92.0",
     "@types/node": "25.9.9",
     "changesets-changelog-clean": "^1.4.0",
