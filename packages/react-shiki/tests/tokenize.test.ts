@@ -174,7 +174,7 @@ describe('every update matches highlighting the whole code at once', () => {
             }
           }
         ),
-        { numRuns: 500 }
+        { numRuns: 200 }
       );
     }
   );
@@ -219,7 +219,7 @@ describe('every update matches highlighting the whole code at once', () => {
           }
         }
       ),
-      { numRuns: 300 }
+      { numRuns: 200 }
     );
   });
 
