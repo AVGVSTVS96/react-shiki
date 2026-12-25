@@ -10,9 +10,6 @@
     "workarounds:all"
   ],
   "prHourlyLimit": 10,
-  "gitIgnoredAuthors": [
-    "41898282+github-actions[bot]@users.noreply.github.com"
-  ],
   "rangeStrategy": "bump",
   "labels": ["dependencies"],
   "commitMessageTopic": "{{depName}}",
