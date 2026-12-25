@@ -63,7 +63,7 @@ jobs:
 
           MODEL=fable
           if [ -n "$COMMENT_ID" ]; then
-            [ "$COMMENT" = "/review opus" ] && MODEL=opus
+            [ "${COMMENT,,}" = "/review opus" ] && MODEL=opus
             gh api "repos/$REPO/issues/comments/$COMMENT_ID/reactions" -f content=eyes --silent
           elif [ "$LAST" != null ]; then
             # Wait the cooldown out instead of skipping, so the last push always
