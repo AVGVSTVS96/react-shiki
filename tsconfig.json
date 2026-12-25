@@ -10,5 +10,5 @@
     "noEmit": true,
     "skipLibCheck": true
   },
-  "include": ["*.ts", "tools", ".github/scripts"]
+  "include": ["*.ts", "tools"]
 }
