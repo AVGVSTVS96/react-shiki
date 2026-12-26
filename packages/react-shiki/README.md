@@ -147,24 +147,24 @@ Shiki offers three built-in engines for syntax highlighting:
 
 | Engine | Payload (gzip) | Startup | Grammar support |
 | --- | --- | --- | --- |
-| **Oniguruma** (default) | ~150 KB (466 KB WASM) | fetch + compile WASM | Reference engine, all grammars |
-| **JavaScript RegExp** | ~20 KB | none, plain JS | All built-in languages ([compatibility table](https://shiki.style/references/engine-js-compat)); [strict by default](#full-and-web-bundles) |
+| **Oniguruma** | ~150 KB (466 KB WASM) | fetch + compile WASM | Reference engine, all grammars |
+| **JavaScript RegExp** (default) | ~20 KB | converts patterns to native RegExp | All built-in languages ([compatibility table](https://shiki.style/references/engine-js-compat)); [skips unsupported patterns](#full-and-web-bundles) |
 | **JavaScript Raw** | ~1 KB | none | [Pre-compiled grammars](https://shiki.style/guide/regex-engines#pre-compiled-languages) only, has a [known bug](https://github.com/shikijs/shiki/issues/918) |
 
-Payload sizes measured against shiki 4.3.0: `onig.wasm` is 466 KB (149 KB gzipped), the JavaScript engine's pattern transpiler ([oniguruma-to-es](https://github.com/slevithan/oniguruma-to-es)) is 57 KB (20 KB gzipped), and the raw engine skips the transpiler entirely. Beyond the smaller download, the JavaScript engine also starts instantly (no WASM fetch and compile) and [runs patterns as native JavaScript RegExp](https://shiki.style/guide/regex-engines#javascript-regexp-engine), which is faster for some languages.
+Payload sizes measured against shiki 4.3.0: `onig.wasm` is 466 KB (149 KB gzipped), the JavaScript engine's pattern transpiler ([oniguruma-to-es](https://github.com/slevithan/oniguruma-to-es)) is 57 KB (20 KB gzipped), and the raw engine skips the transpiler entirely.
 
 #### Full and Web Bundles
 
-The full and web bundles use Oniguruma by default. You can swap to the JavaScript engine by passing `'javascript'` to `engine`. react-shiki creates and caches the engine internally, no need to import it, no WASM fetch with `'javascript'`, and it's safe to pass inline:
+Starting in 0.12, the full and web bundles use JavaScript by default. No WebAssembly download is needed. The JavaScript engine skips patterns it cannot convert, so some grammars may highlight differently.
+
+To keep the previous behavior, select Oniguruma throughout your app.
 
 ```tsx
-// Hook
 const highlightedCode = useShikiHighlighter(code, 'typescript', 'github-dark', {
-  engine: 'javascript'
+  engine: 'oniguruma'
 });
 
-// Component
-<ShikiHighlighter language="typescript" theme="github-dark" engine="javascript">
+<ShikiHighlighter language="typescript" theme="github-dark" engine="oniguruma">
   {code}
 </ShikiHighlighter>
 ```
@@ -178,19 +178,16 @@ To customize engine configuration beyond the named defaults, pass an engine inst
 import { useShikiHighlighter, createJavaScriptRegexEngine } from 'react-shiki';
 
 // Ensure this is at the module scope: created once, stable across renders
-const engine = createJavaScriptRegexEngine({ forgiving: true });
+const engine = createJavaScriptRegexEngine({ forgiving: false });
 
 const highlightedCode = useShikiHighlighter(code, 'typescript', 'github-dark', {
   engine
 });
 ```
 
-The JavaScript engine is strict by default: it throws when a grammar uses patterns it can't convert. `forgiving: true` skips those patterns for best-effort output. It also accepts `target` and `regexConstructor`, see [Shiki - RegExp Engines](https://shiki.style/guide/regex-engines) for details.
+Both the default and `engine="javascript"` use [forgiving mode](https://shiki.style/guide/regex-engines#use-with-unsupported-languages). The custom engine above throws on unsupported patterns instead.
 
 The JavaScript Raw engine works the same way, but only with [pre-compiled languages](https://shiki.style/guide/regex-engines#pre-compiled-languages) (`@shikijs/langs-precompiled`). The full and web bundles don't support the raw engine because they bundle standard grammars, you need a [custom highlighter](#custom-highlighters-core-bundle).
-
-> [!IMPORTANT]
-> **Heads up:** in a future release, react-shiki's default engine will be swapped from Oniguruma WASM to the JavaScript engine (with [`forgiving`](https://shiki.style/guide/regex-engines#use-with-unsupported-languages) enabled by default).
 
 #### Custom Highlighters (Core Bundle)
 
@@ -308,7 +305,7 @@ The core inputs, positional arguments on the hook, props/children on the compone
 | ------------------- | ------------------ | --------------- | ----------------------------------------------------------------------------- |
 | `delay`             | `number`           | -               | Minimum time between highlights (in milliseconds), no throttling by default   |
 | `cache`             | `Map`              | -               | Keeps highlighted output across unmounts, see [Caching Across Remounts](#caching-across-remounts) |
-| `engine`            | `'javascript' \| 'oniguruma' \| RegexEngine` | `'oniguruma'` | RegExp engine for syntax highlighting; named engines are created and cached internally |
+| `engine`            | `'javascript' \| 'oniguruma' \| RegexEngine` | `'javascript'` | RegExp engine for syntax highlighting; named engines are created and cached internally |
 | `highlighter`       | `Highlighter \| HighlighterCore` | -  | Custom highlighter instance, required for the core bundle                     |
 | `outputFormat`      | `string`           | `'react'`       | Output format: 'react' for React nodes, 'html' for HTML string, or 'tokens' for Shiki tokens (hook only, experimental) |
 | `preloadLanguages`  | `array`            | `[]`            | Preload bundled language IDs, custom grammar objects, or dynamic grammar imports |

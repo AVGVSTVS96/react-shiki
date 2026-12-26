@@ -28,11 +28,18 @@ describe(resolveEngine, () => {
     expect(engine).toHaveProperty('createScanner');
   });
 
-  it('passes engine instances and undefined through untouched', async () => {
-    expect(resolveEngine(undefined)).toBeUndefined();
+  it('uses JavaScript by default and preserves custom engines', async () => {
+    expect(resolveEngine()).toBe(resolveEngine('javascript'));
 
     const custom = await resolveEngine('javascript');
     expect(resolveEngine(custom)).toBe(custom);
+  });
+
+  it('skips unsupported patterns and still matches subsequent rules', async () => {
+    const engine = await resolveEngine();
+    const scanner = engine.createScanner(['(', 'valid']);
+
+    expect(scanner.findNextMatchSync('valid', 0, 0)?.index).toBe(1);
   });
 
   it('throws on unknown engine names', () => {
@@ -56,7 +63,7 @@ describe(resolveEngine, () => {
       const { resolveEngine: resolve } =
         await import('../src/lib/engine');
 
-      const engine = await resolve('javascript');
+      const engine = await resolve();
       expect(engine).toHaveProperty('createScanner');
     } finally {
       vi.doUnmock('shiki/engine/oniguruma');
@@ -98,7 +105,7 @@ describe(resolveEngine, () => {
         'transient load failure'
       );
 
-      const engine = await resolve('javascript');
+      const engine = await resolve();
       expect(engine).toHaveProperty('createScanner');
       expect(calls).toBe(2);
     } finally {

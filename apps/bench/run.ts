@@ -31,7 +31,7 @@ const { values: flags } = parseArgs({
   options: {
     control: { type: 'boolean', default: false },
     counts: { type: 'boolean', default: false },
-    engine: { type: 'string', default: 'oniguruma' },
+    engine: { type: 'string', default: 'default' },
     journey: { type: 'string', multiple: true, default: journeys },
     runs: { type: 'string', default: '10' },
     slowdown: { type: 'string', default: '4' },

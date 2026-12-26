@@ -95,7 +95,7 @@ interface ReactShikiOptions {
    * are safe to pass inline. A custom engine instance is also accepted;
    * create it once at module scope, as a new instance on every render
    * re-triggers highlighting.
-   * @default 'oniguruma'
+   * @default 'javascript' (skips unsupported patterns)
    */
   engine?: EngineName | Awaitable<RegexEngine>;
 

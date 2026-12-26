@@ -7,6 +7,7 @@ import { bundledHighlighterFactory } from '../src/bundles/factory';
 import { createFullHighlighter } from '../src/bundles/full';
 import { createWebHighlighter } from '../src/bundles/web';
 import type { PreloadLanguage } from '../src/lib/types';
+import { resolveEngine } from '../src/lib/engine';
 import { outOfType } from './out-of-type';
 
 type GetSingletonHighlighter = Parameters<
@@ -106,6 +107,17 @@ describe('web bundle factory', () => {
 });
 
 describe('bundle wiring', () => {
+  it('shares the default JavaScript engine across both bundles', async () => {
+    await fullFactory(['javascript'], ['github-dark']);
+    await webFactory(['javascript'], ['github-dark']);
+
+    expect(getSingletonHighlighter).toHaveBeenCalledTimes(2);
+
+    for (const [options] of getSingletonHighlighter.mock.calls) {
+      expect(options.engine).toBe(resolveEngine('javascript'));
+    }
+  });
+
   it('each factory loads from its own bundle', async () => {
     const full = await createFullHighlighter(
       ['rust'],
