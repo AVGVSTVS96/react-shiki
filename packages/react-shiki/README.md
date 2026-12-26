@@ -785,9 +785,9 @@ const CodeHighlight = ({
 
 ### Rendering Performance
 
-On React 18 and later, `react-shiki` highlights synchronously during render when the language and theme are already loaded (and neither `delay` nor custom `transformers` are set). New code blocks paint highlighted on their first render without layout shift, and warm updates avoid an extra commit.
+On React 18 and later, blocks with a loaded language and named theme can appear highlighted on the first render. React 16 and 17 wait until the component mounts. When resources are loading, new blocks start empty and existing blocks keep their previous highlight.
 
-When a language or theme still needs to load, new blocks render empty until loading finishes, and existing blocks retain their previous highlight in the meantime. Passing `delay` or custom `transformers` keeps highlighting in an effect, and React 16/17 still defer the initial highlight.
+Transformers run during rendering. React may retry a render, so keep transformers free of side effects. Use `delay` to throttle highlighting, including the initial render.
 
 Highlighting large amounts of code is still CPU-bound. When mounting many blocks at once, consider wrapping the update in a React [transition](https://react.dev/reference/react/startTransition) so React can yield between blocks.
 
@@ -824,7 +824,7 @@ const cache = new Map();
 ```
 
 - A block's output is stored when it unmounts, so the partial code of a streaming block is never cached.
-- Entries are keyed by code, language, theme and options, so blocks with different settings can share one cache. Transformers are told apart by `name`, so give blocks with different transformers of the same name their own cache.
+- Entries are scoped to the highlighter, code, language, theme and options. Blocks with custom transformers bypass the cache because callbacks can depend on values outside the block.
 - The cache is yours: keep one per app or per conversation and `clear()` it when that content goes away.
 
 ---
