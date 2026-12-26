@@ -1,4 +1,5 @@
 {
+  "first visit": { "layoutShift": 0.01 },
   "reopen chat": { "commits": 1, "layoutShift": 0.01 },
   "switch theme": { "commits": 1, "layoutShift": 0.02 },
   "type in editor": { "commits": 51, "layoutShift": 0 },

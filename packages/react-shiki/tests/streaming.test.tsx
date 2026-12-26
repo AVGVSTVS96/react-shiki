@@ -75,6 +75,7 @@ const markup = () => screen.getByTestId('shiki-container').innerHTML;
 
 const markupAtOnce = (element: ReactNode) => {
   const { container, unmount } = render(element);
+  expect(container.querySelector('pre.github-dark')).toBeInTheDocument();
   const html = container.firstElementChild?.innerHTML;
   unmount();
 
@@ -83,9 +84,21 @@ const markupAtOnce = (element: ReactNode) => {
 
 const matchesFinalBlock = () => {
   const actual = screen.getByTestId('shiki-container');
+  expect(actual.querySelector('pre.github-dark')).toBeInTheDocument();
   const expected = render(block(code));
 
   return actual.isEqualNode(expected.container.firstElementChild);
+};
+
+const countLines: HighlighterOptions = {
+  transformers: [
+    {
+      name: 'count',
+      pre(node) {
+        node.properties['data-lines'] = this.lines.length;
+      },
+    },
+  ],
 };
 
 describe('growing code', () => {
@@ -99,6 +112,7 @@ describe('growing code', () => {
         startingLineNumber: 10,
       },
     ],
+    ['with a transformer', countLines],
     ['as HTML', { outputFormat: 'html' }],
   ])('has the DOM of a block highlighted at once, %s', (_, options) => {
     const expected = updates(7).map((text) =>
@@ -116,35 +130,18 @@ describe('growing code', () => {
     expect(actual).toStrictEqual(expected);
   });
 
-  it('runs transformers on the updated code', async () => {
-    const options: HighlighterOptions = {
-      transformers: [
-        {
-          name: 'count',
-          pre(node) {
-            node.properties['data-lines'] = this.lines.length;
-          },
-        },
-      ],
-    };
+  it('runs transformers on the updated code', () => {
+    const { container, rerender } = render(block('let a', countLines));
+    expect(container.querySelector('pre')).toHaveAttribute(
+      'data-lines',
+      '1'
+    );
 
-    const { container, rerender } = render(block('let a', options));
-
-    await waitFor(() => {
-      expect(container.querySelector('pre')).toHaveAttribute(
-        'data-lines',
-        '1'
-      );
-    });
-
-    rerender(block('let a\nlet b', options));
-
-    await waitFor(() => {
-      expect(container.querySelector('pre')).toHaveAttribute(
-        'data-lines',
-        '2'
-      );
-    });
+    rerender(block('let a\nlet b', countLines));
+    expect(container.querySelector('pre')).toHaveAttribute(
+      'data-lines',
+      '2'
+    );
   });
 
   it.each([
@@ -167,17 +164,24 @@ describe('growing code', () => {
     expect(matchesFinalBlock()).toBe(true);
   });
 
-  it('reuses tokens when line numbers or highlighted lines change', () => {
+  it('reuses tokens when block attributes or line styles change', () => {
     const tokenize = vi.spyOn(highlighter, 'codeToTokens');
-    const { rerender } = render(block(code));
+    const { container, rerender } = render(block(code));
     rerender(
       block(code, {
+        meta: { 'data-file': 'example.tsx' },
+        rootStyle: 'color:blue',
+        tabindex: false,
         showLineNumbers: true,
         startingLineNumber: 5,
         highlightLineNumbers: [5],
       })
     );
 
+    const pre = container.querySelector('pre');
+    expect(pre).toHaveAttribute('data-file', 'example.tsx');
+    expect(pre).toHaveStyle({ color: 'rgb(0, 0, 255)' });
+    expect(pre).not.toHaveAttribute('tabindex');
     expect(lines()[0]).toHaveClass(
       'rs-line-number',
       'rs-highlighted-line'

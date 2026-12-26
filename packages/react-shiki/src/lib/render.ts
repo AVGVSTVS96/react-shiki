@@ -127,7 +127,7 @@ const mergeWhitespace = (line: ThemedToken[]): ThemedToken[] => {
 
 const toReact = (tree: Nodes): ReactElement =>
   // oxlint-disable-next-line typescript/no-unsafe-return -- toJsxRuntime returns the global JSX.Element, which React 19's types no longer declare
-  toJsxRuntime(tree, { Fragment, jsx, jsxs });
+  toJsxRuntime(tree, { Fragment, jsx, jsxs, ignoreInvalidStyle: true });
 
 const toReactStyle = (
   styles: Record<string, string>
@@ -315,11 +315,17 @@ export const renderPlainCode = (
   code: string,
   options: HighlighterOptionsFor<OutputFormat>
 ): ReactElement => {
+  const lines = code.split(/\r?\n/u);
+
   if (options.structure === 'inline') {
-    return jsx(Fragment, { children: code });
+    return jsx(Fragment, {
+      children: lines.flatMap((line, index): ReactNode[] =>
+        index === 0 ? [line] : [jsx('br', {}, index), line]
+      ),
+    });
   }
 
-  return renderBlock(createPre(options), code.split(/\r?\n/u), options);
+  return renderBlock(createPre(options), lines, options);
 };
 
 export const renderReact = (

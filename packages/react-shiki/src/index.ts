@@ -52,7 +52,7 @@ export type { LanguageRegistration, TokensResult } from 'shiki';
  * );
  * ```
  *
- * Full bundle (~6.4MB minified, 1.2MB gzipped). For smaller bundles: `react-shiki/web` or `react-shiki/core`
+ * The full bundle supports all bundled Shiki languages.
  */
 export const useShikiHighlighter: UseShikiHighlighter = (
   code,

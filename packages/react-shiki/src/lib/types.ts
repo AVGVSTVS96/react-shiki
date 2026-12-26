@@ -87,16 +87,12 @@ interface ReactShikiOptions {
   delay?: number;
 
   /**
-   * RegExp engine for syntax highlighting.
-   * - 'oniguruma': compiled WebAssembly engine, maximum grammar support
-   * - 'javascript': pure-JS engine, no WASM fetch, faster startup
+   * The full and web bundles each share one highlighter. The first
+   * request selects the engine. Later conflicting choices warn once
+   * in development. Use a custom highlighter for a different engine.
    *
-   * Each bundle shares the first engine it loads. Later conflicting
-   * choices are ignored and produce a warning in development.
-   * Named engines are created lazily and cached by react-shiki, so they
-   * are safe to pass inline. A custom engine instance is also accepted;
-   * create it once at module scope, as a new instance on every render
-   * re-triggers highlighting.
+   * JavaScript skips unsupported patterns. Choose 'oniguruma' to use
+   * WebAssembly, or pass a custom engine created once at module scope.
    * @default 'javascript' (skips unsupported patterns)
    */
   engine?: EngineName | Awaitable<RegexEngine>;
@@ -137,7 +133,7 @@ interface ReactShikiOptions {
    *   createHighlighterCore,
    *   createOnigurumaEngine,
    *   useShikiHighlighter
-   * } from "react-shiki";
+   * } from "react-shiki/core";
    *
    * const customHighlighter = await createHighlighterCore({
    *   themes: [
@@ -161,7 +157,7 @@ interface ReactShikiOptions {
    * paints on its first render without highlighting again. Pass a `Map` you
    * own, shared by every highlighter that should reuse results, and
    * `clear()` it when the content it holds goes away. Output is stored on
-   * unmount, so partial code from streaming never lands in it.
+   * unmount. Custom transformers and decoration callbacks bypass the cache.
    *
    * @example
    * const cache = new Map();
@@ -203,20 +199,6 @@ interface HighlighterOptions
     >,
     Omit<CodeToHastOptions, 'lang' | 'theme' | 'themes'>,
     Pick<BundledHighlighterOptions<string, string>, 'langAlias'> {}
-
-/**
- * State for the throttling logic
- */
-interface TimeoutState {
-  /**
-   * Id of the timeout that is currently scheduled
-   */
-  timeoutId: NodeJS.Timeout | undefined;
-  /**
-   * Next time when the timeout can be scheduled
-   */
-  nextAllowedTime: number;
-}
 
 /**
  * Supported output formats and their corresponding result shapes.
@@ -284,7 +266,6 @@ export type {
   Themes,
   Element,
   EngineName,
-  TimeoutState,
   HighlighterOptions,
   HighlighterOptionsFor,
   HighlightCache,

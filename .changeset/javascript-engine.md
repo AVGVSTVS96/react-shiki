@@ -2,6 +2,8 @@
 "react-shiki": minor
 ---
 
-The full and web bundles now use JavaScript by default, avoiding a WebAssembly download. Both the default and `engine="javascript"` skip unsupported patterns, which can change highlighting for some grammars.
+The full and web bundles now use JavaScript by default, so highlighting no longer requires a WebAssembly download. Both the default and `engine="javascript"` skip unsupported patterns. Some grammars may highlight differently.
 
-Set `engine="oniguruma"` throughout your app to keep the previous default. Each bundle shares its first engine and warns once in development if a later block requests a different one. For strict JavaScript matching, pass a shared `createJavaScriptRegexEngine({ forgiving: false })` instance. Custom highlighters and the core bundle are unchanged.
+Set `engine="oniguruma"` throughout your app to keep the previous default. For strict JavaScript matching, share an engine created with `createJavaScriptRegexEngine({ forgiving: false })`.
+
+Each bundle keeps the first engine it loads and warns once in development about conflicting choices. Custom highlighters retain their own engine.

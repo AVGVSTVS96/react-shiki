@@ -1,8 +1,6 @@
 import * as React from 'react';
 import { dequal } from 'dequal';
 
-import type { TimeoutState } from './types';
-
 /**
  * Returns a referentially stable version of `value` that only updates when content changes.
  * Uses reference equality as a fast path and deep comparison to prevent unnecessary updates.
@@ -32,32 +30,3 @@ export const useHydrated = () =>
     () => true,
     () => false
   );
-
-/**
- * Optionally throttles rapid sequential highlighting operations
- *
- * @example
- * const timeoutControl = useRef<TimeoutState>({
- *   nextAllowedTime: 0,
- *   timeoutId: undefined
- * });
- *
- * throttleHighlighting(highlightCode, timeoutControl, 1000);
- */
-export const throttleHighlighting = (
-  performHighlight: () => Promise<void>,
-  timeoutControl: { current: TimeoutState },
-  throttleMs: number
-) => {
-  clearTimeout(timeoutControl.current.timeoutId);
-
-  const delay = Math.max(
-    0,
-    timeoutControl.current.nextAllowedTime - Date.now()
-  );
-
-  timeoutControl.current.timeoutId = setTimeout(() => {
-    void performHighlight();
-    timeoutControl.current.nextAllowedTime = Date.now() + throttleMs;
-  }, delay);
-};
