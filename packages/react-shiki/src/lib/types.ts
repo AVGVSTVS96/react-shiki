@@ -91,6 +91,8 @@ interface ReactShikiOptions {
    * - 'oniguruma': compiled WebAssembly engine, maximum grammar support
    * - 'javascript': pure-JS engine, no WASM fetch, faster startup
    *
+   * Each bundle shares the first engine it loads. Later conflicting
+   * choices are ignored and produce a warning in development.
    * Named engines are created lazily and cached by react-shiki, so they
    * are safe to pass inline. A custom engine instance is also accepted;
    * create it once at module scope, as a new instance on every render
@@ -271,7 +273,8 @@ type HighlighterOptionsFor<F extends OutputFormat> = Omit<
 
 type HighlighterFactory = (
   langsToLoad: PreloadLanguage[],
-  themesToLoad: Theme[]
+  themesToLoad: Theme[],
+  engine?: Awaitable<RegexEngine>
 ) => Promise<Highlighter | HighlighterCore>;
 
 export type UseShikiHighlighter = <F extends OutputFormat = 'react'>(

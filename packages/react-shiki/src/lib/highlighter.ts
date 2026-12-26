@@ -7,6 +7,7 @@ import type {
   PreloadLanguage,
   Theme,
 } from './types';
+import { resolveEngine } from './engine';
 import {
   getEmbeddedLanguages,
   isDynamicLanguage,
@@ -19,7 +20,10 @@ interface Requirements {
   themesToLoad: Theme[];
 }
 
-type HighlighterSource = Pick<HighlighterOptions, 'highlighter'>;
+type HighlighterSource = Pick<
+  HighlighterOptions,
+  'highlighter' | 'engine'
+>;
 
 /**
  * Bundled factories expose their singleton highlighter asynchronously, so we
@@ -36,6 +40,32 @@ const loaded = new WeakMap<
   }
 >();
 
+const selections = new WeakMap<
+  HighlighterFactory,
+  {
+    engine: NonNullable<HighlighterOptions['engine']>;
+    warned: boolean;
+  }
+>();
+
+export const warnEngineConflict = (
+  factory: HighlighterFactory,
+  { highlighter, engine }: HighlighterSource
+) => {
+  if (highlighter || engine === undefined) {
+    return;
+  }
+
+  const selected = selections.get(factory);
+
+  if (selected && !selected.warned && selected.engine !== engine) {
+    selected.warned = true;
+    console.warn(
+      '[react-shiki] This bundle shares the first engine it loads. The conflicting engine prop was ignored. Pass a custom highlighter to use a different engine.'
+    );
+  }
+};
+
 const areThemesReady = (
   themesToLoad: Theme[],
   loadedThemes: string[],
@@ -51,14 +81,37 @@ const areThemesReady = (
 export const loadHighlighter = async (
   code: string,
   { languageId, langsToLoad, themesToLoad }: Requirements,
-  { highlighter: provided }: HighlighterSource,
+  { highlighter: provided, engine }: HighlighterSource,
   factory: HighlighterFactory
 ): Promise<HighlighterCore> => {
   if (provided) {
     return provided;
   }
 
-  const highlighter = await factory(langsToLoad, themesToLoad);
+  // Choose before awaiting so concurrent first loads agree, without
+  // importing a second engine that Shiki would ignore.
+  const selected = selections.get(factory) ?? {
+    engine: engine ?? 'javascript',
+    warned: false,
+  };
+
+  selections.set(factory, selected);
+
+  // Shiki retains the first initialization promise, including failures.
+  // Resolve the engine first so a failed import can be retried.
+  let instance;
+
+  try {
+    instance = await resolveEngine(selected.engine);
+  } catch (error) {
+    if (selections.get(factory) === selected) {
+      selections.delete(factory);
+    }
+
+    throw error;
+  }
+
+  const highlighter = await factory(langsToLoad, themesToLoad, instance);
 
   await highlighter.loadLanguage(
     ...getEmbeddedLanguages(code, languageId, highlighter)
