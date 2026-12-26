@@ -267,6 +267,9 @@ export const useHighlight = <F extends OutputFormat = 'react'>(
     { cache: HighlightCache; key: string } | undefined
   >(undefined);
 
+  // StrictMode replays effects without a real unmount, so drop the entry its
+  // simulated cleanup just cached; otherwise partial streaming code would be
+  // stored. Only a `Map` is known to support deletion; other caches keep it.
   useEffect(() => {
     const replayKey = strictModeCachedKey.current;
 
