@@ -45,23 +45,15 @@ Syntax highlighting for React with [Shiki](https://shiki.style/). Render a compl
 
 ## Features
 
-- 🖼️ Provides both a `ShikiHighlighter` component and a `useShikiHighlighter` hook for more flexibility
-- 🔐 Flexible output: Choose between React elements (no `dangerouslySetInnerHTML`) or HTML strings
-- 📦 Full and web bundles with on-demand loading, or a core bundle for custom highlighters
-- 🖌️ Full support for custom TextMate themes and languages, passed as objects or dynamic imports
-- 🧬 Automatic highlighting of embedded languages (e.g. TypeScript fenced inside Markdown) via Shiki's `guessEmbeddedLanguages`
-- 🔧 Supports passing custom Shiki transformers to the highlighter, in addition to all other options supported by `codeToHast`
-- 🚰 Incremental highlighting of streamed code, with optional throttling
-- 📚 Includes minimal default styles for code blocks
-- 🚀 Shiki dynamically imports only the languages and themes used on a page for optimal performance
-- 🖥️ `ShikiHighlighter` component displays a language label for each code block
-  when `showLanguage` is set to `true` (default)
-- 🎨 Customizable styling of generated code blocks and language labels
-- 📏 Optional line numbers with customizable starting number and styling
+- 🖼️ Use the `ShikiHighlighter` component or render the result of `useShikiHighlighter` yourself.
+- 🚰 Pass a complete block or stream in code. React output reuses completed lines as the code grows.
+- 📦 Load languages and themes on demand, or supply a custom highlighter with the core bundle.
+- 🎨 Combine themes, add line numbers, highlight lines or apply Shiki transformers.
+- 🧬 Highlight embedded code, such as a TypeScript example inside Markdown.
 
 ## Installation
 
-Use React and React DOM 18 or later. If you use TypeScript, install the matching React types.
+Use React and React DOM 18 or later. For TypeScript, install the latest `@types/react` and `@types/react-dom` for your React major version.
 
 ```bash
 npm i react-shiki
@@ -71,7 +63,7 @@ npm i react-shiki
 
 Rename `customLanguages` to [`preloadLanguages`](#preloading-languages) in both JavaScript and TypeScript. If you used both, combine the entries in one array with custom registrations first. You can still pass a grammar directly as `language`.
 
-The [default engine](#full-and-web-bundles) is now JavaScript. Set `engine="oniguruma"` throughout your app to keep the previous behavior.
+The [default engine](#full-and-web-bundles) is now JavaScript. It skips unsupported patterns. Set `engine="oniguruma"` throughout your app to keep the previous engine.
 
 The component [shows the source while loading](#rendering-performance), including in server-rendered HTML. Pass `fallback={null}` to keep the code area empty. If a transformer hides sensitive content, remove that content before passing the source to the component.
 
@@ -79,33 +71,34 @@ The component [shows the source while loading](#rendering-performance), includin
 
 ## Usage
 
-**Using the Component:**
+The component displays the source while Shiki loads. Once the language and theme are ready, it replaces the plain text with highlighted code.
 
 ```tsx
-import ShikiHighlighter from "react-shiki";
+import ShikiHighlighter from 'react-shiki';
 
-function CodeBlock() {
+export function CodeBlock({ code }: { code: string }) {
   return (
-    <ShikiHighlighter language="jsx" theme="ayu-dark">
-      {code.trim()}
+    <ShikiHighlighter language="tsx" theme="github-dark">
+      {code}
     </ShikiHighlighter>
   );
 }
 ```
 
-**Using the Hook:**
+Use the hook to control the wrapper or loading state. It returns `null` until the first highlight is ready.
 
 ```tsx
-import { useShikiHighlighter } from "react-shiki";
+import { useShikiHighlighter } from 'react-shiki';
 
-function CodeBlock({ code, language }) {
-  const highlightedCode = useShikiHighlighter(code, language, "github-dark");
+export function CodeBlock({ code }: { code: string }) {
+  const highlighted = useShikiHighlighter(code, 'tsx', 'github-dark');
 
-  return <div className="code-block">{highlightedCode}</div>;
+  return highlighted ?? <pre>{code}</pre>;
 }
 ```
 
 ## Bundle Options
+
 The full and web bundles load languages and themes on demand. Choose the smallest bundle that covers the languages you need.
 
 ### `react-shiki` (Full Bundle)
@@ -201,56 +194,29 @@ const highlighter = await createHighlighterCore({
 
 ## Output Formats
 
-`react-shiki` can return highlighted code in three formats:
+**React elements** are the default. React can reuse completed lines as code [streams in](#streaming).
 
-**React Nodes (Default)** - Rendered as React elements, no `dangerouslySetInnerHTML` required
+**HTML** is available from both the hook and the component. The hook returns a string. The component inserts that string with `dangerouslySetInnerHTML`, replacing the block’s contents when the markup changes. Only use HTML output with trusted inputs, including transformers and metadata.
+
 ```tsx
-// Hook
-const highlightedCode = useShikiHighlighter(code, "tsx", "github-dark");
-
-// Component
-<ShikiHighlighter language="tsx" theme="github-dark">
-  {code}
-</ShikiHighlighter>
-```
-
-**HTML String** - Rendered via `dangerouslySetInnerHTML`
-```tsx
-// Hook (returns HTML string, use dangerouslySetInnerHTML to render)
-const highlightedCode = useShikiHighlighter(code, "tsx", "github-dark", {
-  outputFormat: 'html'
+const html = useShikiHighlighter(code, 'tsx', 'github-dark', {
+  outputFormat: 'html',
 });
 
-// Component (automatically uses dangerouslySetInnerHTML when outputFormat is 'html')
 <ShikiHighlighter language="tsx" theme="github-dark" outputFormat="html">
   {code}
 </ShikiHighlighter>
 ```
 
-**Shiki Tokens (Experimental)** - Hook-only output (bring your own renderer, react-shiki does not provide one)
+**Tokens** are an experimental hook option for custom renderers. Each line is an array of Shiki tokens. The hook skips transformers, decorations and markup options such as `structure` and line numbers.
+
 ```tsx
-const highlighted = useShikiHighlighter(code, "tsx", "github-dark", {
-  outputFormat: "tokens",
+const result = useShikiHighlighter(code, 'tsx', 'github-dark', {
+  outputFormat: 'tokens',
 });
 
-// Sample only, not a production renderer: you own rendering, memoization,
-// and commit management (critical for streaming highlighting)
-const rendered = highlighted?.tokens.map((line, i) => (
-  <div key={i}>
-    {line.map((token, j) => (
-      <span key={j} style={{ color: token.color }}>
-        {token.content}
-      </span>
-    ))}
-  </div>
-));
+const lines = result?.tokens;
 ```
-
-The React and HTML formats spend their rendering work in different phases. HTML output skips per-token React element creation and reconciliation, reducing render-phase overhead for large, one-shot highlights, but each update replaces the code block's entire DOM subtree via `innerHTML`. React output pays for element creation and diffing on every update, but commits only incremental DOM mutations, minimizing DOM churn for frequently re-highlighted code such as streaming LLM output.
-
-HTML output hands the highlighted markup to the DOM via `dangerouslySetInnerHTML`, so only use it with trusted code sources. The default React output is the safe choice for untrusted content.
-
-Token output is for when you need to own rendering yourself; it is intentionally available on the hook, not the `ShikiHighlighter` component, since react-shiki's markup-based features no longer apply once you control the markup. Note that Shiki's `codeToTokens` does not run transformers or decorations, so markup-producing options, including transformers, decorations, line numbers, and `structure`, have no effect on token output.
 
 ## Configuration
 
@@ -266,14 +232,13 @@ Pass the code as the component’s children and set `language` and `theme` as pr
 
 #### react-shiki Options
 
-
 | Option              | Type               | Default         | Description                                                                   |
 | ------------------- | ------------------ | --------------- | ----------------------------------------------------------------------------- |
 | `delay`             | `number`           | -               | Minimum time between highlights (in milliseconds), no throttling by default   |
 | `cache`             | `Map`              | -               | Keeps highlighted output across unmounts, see [Caching Across Remounts](#caching-across-remounts) |
 | `engine`            | `'javascript' \| 'oniguruma' \| Awaitable<RegexEngine>` | `'javascript'` | The first block to load a bundle chooses its [engine](#regexp-engines). |
 | `highlighter`       | `Highlighter \| HighlighterCore` | -  | Custom highlighter instance, required for the core bundle                     |
-| `outputFormat`      | `string`           | `'react'`       | Output format: 'react' for React nodes, 'html' for HTML string, or 'tokens' for Shiki tokens (hook only, experimental) |
+| `outputFormat`      | `'react' \| 'html' \| 'tokens'` | `'react'` | [Tokens](#output-formats) are experimental and available only from the hook. |
 | `preloadLanguages`  | `PreloadLanguage \| PreloadLanguage[]` | `[]` | Preload bundled language IDs, custom grammars or dynamic imports. |
 | `showLineNumbers`   | `boolean`          | `false`         | Display line numbers alongside code                                           |
 | `startingLineNumber` | `number`           | `1`             | Starting line number when line numbers are enabled                           |
@@ -281,34 +246,30 @@ Pass the code as the component’s children and set `language` and `theme` as pr
 
 #### Shiki Pass-through Options
 
-All of Shiki's options pass-through and are accessible in react-shiki.
+React output supports Shiki’s `codeToHast` options. HTML and token output use the options for `codeToHtml` and `codeToTokens` respectively.
 
-Based on `outputFormat`:
-- `'tokens'`: All options supported by Shiki's [`codeToTokens`](https://github.com/shikijs/shiki/blob/v4.3.0/packages/types/src/tokens.ts#L27)
-- `'html'`: All options supported by Shiki's [`codeToHtml`](https://github.com/shikijs/shiki/blob/v4.3.0/packages/types/src/options.ts#L136)
-- `'react'`: All options supported by Shiki's [`codeToHast`](https://github.com/shikijs/shiki/blob/v4.3.0/packages/types/src/options.ts#L136)
-
-Commonly used:
-- `transformers`: modify the highlighting output with Shiki transformers (default: `[]`)
-- `decorations`: wrap ranges of highlighted tokens (default: `[]`)
-- `defaultColor`: default theme mode with multi-theme, `false` to disable (default: `'light'`)
-- `cssVariablePrefix`: prefix for theme color CSS variables (default: `'--shiki-'`)
-- `colorsRendering`: `'css-vars'` or `'none'` to render only the default theme's colors (default: `'css-vars'`)
-- `langAlias`: map custom language names to bundled ones (default: `{}`)
-- `structure`: `'classic'` or `'inline'` HAST/HTML shape (default: `'classic'`)
-- `tabindex`: tab index of the code block (default: `0`)
-- `meta`: arbitrary metadata passed to transformers (default: `{}`)
+| Option | Default | What it controls |
+| --- | --- | --- |
+| `transformers` | `[]` | [Callbacks](#custom-transformers) that change the highlighted markup |
+| `decorations` | `[]` | Ranges of code to wrap |
+| `defaultColor` | `'light'` | The initial colors for [multiple themes](#multi-theme-support). Set to `false` to omit the default colors. |
+| `cssVariablePrefix` | `'--shiki-'` | Prefix for theme variables |
+| `colorsRendering` | `'css-vars'` | Set to `'none'` to emit only the default theme’s colors. |
+| `langAlias` | `{}` | [Aliases](#language-aliases) for language names |
+| `structure` | `'classic'` | Use `'inline'` to render spans and line breaks without a `<pre>`. |
+| `tabindex` | `0` | Tab order for the code block |
+| `meta` | `{}` | Metadata for the block and its transformers |
 
 ### Component-specific Props
 
-The `ShikiHighlighter` component offers minimal built-in styling and customization options out-of-the-box:
+Use these props to control the wrapper, language label and loading state.
 
 | Prop               | Type        | Default    | Description                                                |
 | ------------------ | ----------- | ---------- | ---------------------------------------------------------- |
 | `fallback`         | `ReactNode` | Plain code | Content shown until the first highlight is ready           |
 | `showLanguage`     | `boolean`   | `true`     | Displays language label in top-right corner                |
 | `addDefaultStyles` | `boolean`   | `true`     | Adds minimal default styling to the highlighted code block |
-| `as`               | `string`    | `'div'`    | Component's Root HTML element                              |
+| `as`               | `React.ElementType` | `'div'` | Wrapper element or component |
 | `className`        | `string`    | -          | Custom class name for the code block                       |
 | `langClassName`    | `string`    | -          | Class name for styling the language label                  |
 | `style`            | `object`    | -          | Inline style object for the code block                     |
@@ -316,11 +277,11 @@ The `ShikiHighlighter` component offers minimal built-in styling and customizati
 
 ### Embedded Language Highlighting
 
-react-shiki uses Shiki's [`guessEmbeddedLanguages`](https://github.com/shikijs/shiki/blob/main/packages/core/src/utils/strings.ts) to automatically detect, load, and highlight languages nested inside other languages. For example, a TypeScript fenced code block inside a Markdown document will be highlighted as TypeScript without any extra configuration. Embedded languages are dynamically loaded on demand, as long as they exist in your bundle.
+The full and web bundles use Shiki’s `guessEmbeddedLanguages` to load embedded languages on demand. For example, a TypeScript block inside Markdown can load the TypeScript grammar automatically. With a custom highlighter, load both grammars yourself.
 
 ### Multi-theme Support
 
-To use multiple theme modes, pass an object with your multi-theme configuration to the `theme` prop in the `ShikiHighlighter` component:
+Pass a map of theme names to `theme`. Set `defaultColor` to choose the initial colors.
 
 ```tsx
 <ShikiHighlighter
@@ -332,11 +293,11 @@ To use multiple theme modes, pass an object with your multi-theme configuration 
   }}
   defaultColor="dark"
 >
-  {code.trim()}
+  {code}
 </ShikiHighlighter>
 ```
 
-Or, when using the hook, pass it to the `theme` parameter:
+The hook accepts the same map as its third argument.
 
 ```tsx
 const highlightedCode = useShikiHighlighter(
@@ -355,11 +316,9 @@ const highlightedCode = useShikiHighlighter(
 
 #### Making Themes Reactive
 
-There are two approaches to make multi-themes reactive to your site's theme:
-
 ##### Option 1: Using `light-dark()` Function (Recommended)
 
-Set `defaultColor="light-dark()"` to use CSS's built-in `light-dark()` function. This automatically switches themes based on the user's `color-scheme` preference:
+Set `defaultColor="light-dark()"` to follow the page’s CSS `color-scheme`.
 
 ```tsx
 // Component
@@ -371,7 +330,7 @@ Set `defaultColor="light-dark()"` to use CSS's built-in `light-dark()` function.
   }}
   defaultColor="light-dark()"
 >
-  {code.trim()}
+  {code}
 </ShikiHighlighter>
 
 // Hook
@@ -383,27 +342,19 @@ const highlightedCode = useShikiHighlighter(code, "tsx", {
 });
 ```
 
-Ensure your site sets the `color-scheme` CSS property:
+To follow the visitor’s preference, allow both color schemes.
+
 ```css
 :root {
   color-scheme: light dark;
 }
-
-/* Or dynamically for class based dark mode */
-:root {
-  color-scheme: light;
-}
-
-:root.dark {
-  color-scheme: dark;
-}
 ```
+
+If your app has a theme switcher, set `color-scheme` to `light` or `dark` when the visitor chooses a theme.
 
 ##### Option 2: CSS Theme Switching
 
-For broader browser support or more control, add CSS snippets to your site to enable theme switching with media queries or class-based switching. See [Shiki's documentation](https://shiki.matsu.io/guide/dual-themes) for the required CSS snippets.
-
-> **Note**: The `light-dark()` function requires [modern browser support](https://caniuse.com/wf-light-dark). For older browsers, use the manual CSS variables approach.
+For browsers that [lack `light-dark()`](https://caniuse.com/wf-light-dark), use [Shiki’s CSS variables](https://shiki.style/guide/dual-themes) to switch themes with a media query or a class.
 
 ### Custom Themes
 
@@ -414,14 +365,14 @@ import tokyoNight from "../styles/tokyo-night.json";
 
 // Component
 <ShikiHighlighter language="tsx" theme={tokyoNight}>
-  {code.trim()}
+  {code}
 </ShikiHighlighter>
 
 // Hook
 const highlightedCode = useShikiHighlighter(code, "tsx", tokyoNight);
 ```
 
-When using a fine-grained highlighter via `react-shiki/core`: pass the theme as a dynamic import to `createHighlighterCore` so it stays out of the initial chunk, then reference it by its `name` field:
+With `react-shiki/core`, import the theme when creating the highlighter and reference it by name.
 
 ```tsx
 const highlighter = await createHighlighterCore({
@@ -432,11 +383,11 @@ const highlighter = await createHighlighterCore({
 
 // Component
 <ShikiHighlighter highlighter={highlighter} language="tsx" theme="tokyo-night">
-  {code.trim()}
+  {code}
 </ShikiHighlighter>
 
 // Hook
-const highlightedCode = useShikiHighlighter(code, "tsx", tokyoNight, {
+const highlightedCode = useShikiHighlighter(code, "tsx", "tokyo-night", {
   highlighter,
 });
 ```
@@ -449,7 +400,7 @@ import mcfunction from "../langs/mcfunction.tmLanguage.json";
 
 // Component
 <ShikiHighlighter language={mcfunction} theme="github-dark">
-  {code.trim()}
+  {code}
 </ShikiHighlighter>
 
 // Hook
@@ -458,7 +409,7 @@ const highlightedCode = useShikiHighlighter(code, mcfunction, "github-dark");
 
 Passing grammar objects as props works with the full and web bundles, where react-shiki creates the highlighter and loads them for you. To keep custom grammars out of the main bundle, pass them as dynamic imports via `preloadLanguages` and reference them by name — see [Preloading Languages](#preloading-languages).
 
-On the core bundle you own the highlighter, so include grammars there as dynamic imports:
+With the core bundle, import grammars when you create the highlighter.
 
 ```tsx
 const highlighter = await createHighlighterCore({
@@ -469,7 +420,7 @@ const highlighter = await createHighlighterCore({
 
 // Component
 <ShikiHighlighter highlighter={highlighter} language="mcfunction" theme="github-dark">
-  {code.trim()}
+  {code}
 </ShikiHighlighter>
 
 // Hook
@@ -492,7 +443,7 @@ import bosque from "../langs/bosque.tmLanguage.json";
   theme="github-dark"
   preloadLanguages={[mcfunction, bosque]}
 >
-  {code.trim()}
+  {code}
 </ShikiHighlighter>
 
 // Hook
@@ -514,15 +465,15 @@ const preloadLanguages = [
   theme="github-dark"
   preloadLanguages={preloadLanguages}
 >
-  {code.trim()}
+  {code}
 </ShikiHighlighter>
 ```
 
-You can also pass an import promise. A loader such as `() => import(...)` waits until the grammar is needed. Shiki keeps the first grammar registered under each name. To switch to a revised grammar, give it a new name or supply a highlighter with that version loaded.
+An import promise starts loading as soon as you create it. A loader such as `() => import(...)` waits until react-shiki requests the preload. Shiki keeps the first grammar registered under each name. To switch to a revised grammar, give it a new name or supply a highlighter with that version loaded.
 
 ### Language Aliases
 
-You can define custom aliases for languages using the `langAlias` option. This is useful when you need to support alternative names for languages:
+Use `langAlias` to map another name to a language.
 
 ```tsx
 // Component
@@ -531,7 +482,7 @@ You can define custom aliases for languages using the `langAlias` option. This i
   theme="github-dark" 
   langAlias={{ indents: "python" }}
 >
-  {code.trim()}
+  {code}
 </ShikiHighlighter>
 
 // Hook
@@ -551,7 +502,7 @@ const transformers = [customTransformer];
 
 // Component
 <ShikiHighlighter language="tsx" theme="github-dark" transformers={transformers}>
-  {code.trim()}
+  {code}
 </ShikiHighlighter>
 
 // Hook
@@ -562,7 +513,7 @@ const highlightedCode = useShikiHighlighter(code, "tsx", "github-dark", {
 
 ### Line Numbers
 
-Line numbers are CSS-based and can be customized with CSS variables:
+Enable `showLineNumbers` to number each line. Use `startingLineNumber` to start at a different number.
 
 ```tsx
 // Component
@@ -584,17 +535,12 @@ const highlightedCode = useShikiHighlighter(code, "javascript", "github-dark", {
 });
 ```
 
-> [!NOTE]
-> No CSS import is needed: the shared highlighting hook injects line-number and highlight styles automatically when those features are enabled, including when used through the component.
-> To customize them, override `.rs-line-number` (line `span`), `.rs-highlighted-line` (line `span`), and `.rs-has-line-numbers` / `.rs-has-highlighted-lines` (container `code` element) in your own CSS.
+`highlightLineNumbers` refers to the displayed numbers, including the offset from `startingLineNumber`.
 
-`highlightLineNumbers` uses displayed line numbers, so it works with `startingLineNumber`.
+The component installs its styles on mount. The hook only installs styles for line numbers and highlighted lines when you enable them. To style server-rendered code before hydration, import `react-shiki/css` in your app.
 
-Component styles are embedded in the JS and installed automatically when the component mounts — no CSS import or bundler configuration needed. Injection is scoped to usage: component styles tree-shake out of hook-only bundles entirely, while line-number/highlight styles are installed only when those options are enabled. The complete compiled stylesheet is also exported as `react-shiki/css` for build-time CSS pipelines or as an externally loaded fallback. Importing it does not disable automatic runtime injection.
+The default styles use `:where()` so your own selectors can override them. Target `.rs-line-number` or `.rs-highlighted-line` on individual lines, or set the following CSS variables on the wrapper.
 
-Component-internal default classes are namespaced under `rs-*` and written with zero-specificity `:where()` selectors, so they can't be clobbered by CSS resets (e.g. Tailwind preflight) regardless of stylesheet load order, while any rule in your own CSS — even a bare element selector — overrides them.
-
-Available CSS variables for customization:
 ```css
 --rs-line-numbers-foreground: rgba(107, 114, 128, 0.5);
 --rs-line-numbers-width: 2ch;
@@ -607,149 +553,91 @@ Available CSS variables for customization:
 --rs-highlighted-line-number-foreground: color-mix(in srgb, currentColor 65%, transparent);
 ```
 
-With default styles, highlighted-line backgrounds automatically extend into the `pre`'s horizontal padding, reaching the container edges. When styling the `pre` yourself, highlights cover the code content area.
+With the default styles, line backgrounds extend across the horizontal padding of the `<pre>`. Without them, highlights cover the code area.
 
-You can customize them in your own CSS or by using the style prop on the component:
+For example, add a class to change the color and width of the line numbers.
+
 ```tsx
-<ShikiHighlighter 
+<ShikiHighlighter
+  className="example"
   language="javascript"
   theme="github-dark"
   showLineNumbers
-  style={{
-    '--rs-line-numbers-foreground': '#60a5fa',
-    '--rs-line-numbers-width': '3ch'
-  }}
 >
   {code}
 </ShikiHighlighter>
+```
+
+```css
+.example {
+  --rs-line-numbers-foreground: #60a5fa;
+  --rs-line-numbers-width: 3ch;
+}
 ```
 
 ## Integration
 
 ### Integration with react-markdown
 
-Create a component to handle syntax highlighting:
+Define the renderers outside your component so a streaming message can reuse its code blocks. Let `ShikiHighlighter` supply the `<pre>` and remove only the final newline Markdown adds. This preserves indentation.
 
 ```tsx
-import ReactMarkdown from "react-markdown";
-import ShikiHighlighter, { isInlineCode } from "react-shiki";
+import type { ReactNode } from 'react';
+import Markdown from 'react-markdown';
+import type { Components } from 'react-markdown';
+import { isInlineCode, ShikiHighlighter } from 'react-shiki';
 
-const CodeHighlight = ({ className, children, node, ...props }) => {
-  const code = String(children).trim();
-  const match = className?.match(/language-(\w+)/);
-  const language = match ? match[1] : undefined;
-  const isInline = node ? isInlineCode(node) : undefined;
+const components: Components = {
+  pre: ({ children }): ReactNode => children,
+  code({ node, className, children }) {
+    if (!node || isInlineCode(node)) {
+      return <code className={className}>{children}</code>;
+    }
 
-  return !isInline ? (
-    <ShikiHighlighter language={language} theme="github-dark" {...props}>
-      {code}
-    </ShikiHighlighter>
-  ) : (
-    <code className={className} {...props}>
-      {code}
-    </code>
-  );
+    const code = node.children
+      .map((child) => (child.type === 'text' ? child.value : ''))
+      .join('');
+
+    const match = className?.match(/(?:^|\s)language-(?<name>\S+)/u);
+
+    return (
+      <ShikiHighlighter
+        language={match?.groups?.name}
+        theme="github-dark"
+      >
+        {code.replace(/\n$/u, '')}
+      </ShikiHighlighter>
+    );
+  },
 };
-```
 
-Pass the component to react-markdown as a code component:
-
-```tsx
-<ReactMarkdown
-  components={{
-    code: CodeHighlight,
-  }}
->
-  {markdown}
-</ReactMarkdown>
+export function Message({ text }: { text: string }) {
+  return <Markdown components={components}>{text}</Markdown>;
+}
 ```
 
 ### Handling Inline Code
 
-Prior to `9.0.0`, `react-markdown` exposed the `inline` prop to `code` 
-components which helped to determine if code is inline. This functionality was 
-removed in `9.0.0`. For your convenience, `react-shiki` provides two 
-ways to replicate this functionality and API.
+The example uses `isInlineCode(node)` to check for a line break. With ordinary Markdown, inline code has none and fenced blocks end in a newline.
 
-**Method 1: Using the `isInlineCode` helper:**
+If another plugin changes line breaks, use `rehypeInlineCodeProperty`. It marks code outside a `<pre>` as inline.
 
-`react-shiki` exports `isInlineCode` which parses the `node` prop from `react-markdown` and identifies inline code by checking for the absence of newline characters:
+Import `rehypeInlineCodeProperty` from `react-shiki`, replace `isInlineCode(node)` above with `node.properties.inline`, and register the plugin on `Markdown`.
 
 ```tsx
-import ShikiHighlighter, { isInlineCode } from "react-shiki";
-
-const CodeHighlight = ({ className, children, node, ...props }) => {
-  const match = className?.match(/language-(\w+)/);
-  const language = match ? match[1] : undefined;
-
-  const isInline = node ? isInlineCode(node) : undefined;
-
-  return !isInline ? (
-    <ShikiHighlighter language={language} theme="github-dark" {...props}>
-      {String(children).trim()}
-    </ShikiHighlighter>
-  ) : (
-    <code className={className} {...props}>
-      {children}
-    </code>
-  );
-};
-```
-
-**Method 2: Using the `rehypeInlineCodeProperty` plugin:**
-
-`react-shiki` also exports `rehypeInlineCodeProperty`, a rehype plugin that 
-adds an `inline` prop to `react-markdown` code components. It works by checking 
-if `<code>` is nested within a `<pre>` tag; if not, it's considered inline code 
-and the `inline` prop is set to `true`.
-
-It's passed as a `rehypePlugin` to `react-markdown`:
-
-```tsx
-import ReactMarkdown from "react-markdown";
-import { rehypeInlineCodeProperty } from "react-shiki";
-
-<ReactMarkdown
+<Markdown
+  components={components}
   rehypePlugins={[rehypeInlineCodeProperty]}
-  components={{
-    code: CodeHighlight,
-  }}
 >
-  {markdown}
-</ReactMarkdown>;
-```
-
-Now `inline` can be accessed as a prop in the `code` component:
-
-```tsx
-const CodeHighlight = ({
-  inline,
-  className,
-  children,
-  node,
-  ...props
-}: CodeHighlightProps): JSX.Element => {
-  const match = className?.match(/language-(\w+)/);
-  const language = match ? match[1] : undefined;
-  const code = String(children).trim();
-
-  return !inline ? (
-    <ShikiHighlighter language={language} theme="github-dark" {...props}>
-      {code}
-    </ShikiHighlighter>
-  ) : (
-    <code className={className} {...props}>
-      {code}
-    </code>
-  );
-};
+  {text}
+</Markdown>
 ```
 
 ## Performance
 
 ### Rendering Performance
 
-Blocks with a loaded language and named theme can appear highlighted on the first render.
+If the language and named theme are already loaded, the first client render can show highlighted code.
 
 While the first highlight loads, `ShikiHighlighter` shows plain code with the same line numbering and highlighted lines. Server-rendered pages include that code in the initial HTML. Import `react-shiki/css` in your app to apply the default styles before hydration.
 
@@ -758,7 +646,7 @@ Pass `fallback={null}` to leave the code area empty or `fallback={<Skeleton />}`
 > [!IMPORTANT]
 > The default fallback displays the original source before transformers run. If a transformer hides content, remove it from the source first or supply a safe fallback.
 
-When you change languages or themes, the previous highlight stays visible while new assets load.
+When you change languages or themes, the previous highlight stays visible while the new language or theme loads.
 
 Highlighting large amounts of code is still CPU-bound. When mounting many blocks at once, consider wrapping the update in a React [transition](https://react.dev/reference/react/startTransition) so React can yield between blocks.
 
@@ -782,12 +670,12 @@ HTML output and React options that require [Shiki's full markup pipeline](#rende
 
 ### Throttling Real-time Highlighting
 
-Set `delay` to the minimum interval between highlights in milliseconds. The first highlight runs on the next timer tick. During the interval, the previous highlight stays visible until the latest update is ready. Cache hits are immediate.
+Set `delay` to the minimum interval between highlights in milliseconds. With a positive delay, the first highlight runs on the next timer tick. During the interval, the previous highlight stays visible until the latest update is ready. Cache hits are immediate.
 
 ```tsx
 // With the component
 <ShikiHighlighter language="tsx" theme="github-dark" delay={150}>
-  {code.trim()}
+  {code}
 </ShikiHighlighter>
 
 // With the hook
