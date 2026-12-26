@@ -1,3 +1,4 @@
+import { renderToString } from 'react-dom/server';
 import { createRef } from 'react';
 import { vi, describe, expect, it } from 'vitest';
 import { render, waitFor } from '@testing-library/react';
@@ -20,6 +21,42 @@ const getLanguageLabel = (container: HTMLElement | null) =>
   container?.querySelector<HTMLElement>('[data-slot="language-label"]');
 
 describe('ShikiHighlighter Component', () => {
+  it('renders inline code without a block wrapper on the server', () => {
+    const html = renderToString(
+      <ShikiHighlighter
+        language="js"
+        theme="github-dark"
+        structure="inline"
+      >
+        {codeSample}
+      </ShikiHighlighter>
+    );
+
+    expect(html).toContain('console.log');
+    expect(html).not.toContain('<pre');
+  });
+
+  it('supports custom and empty loading states', () => {
+    const props = {
+      language: 'javascript',
+      theme: 'github-dark',
+      children: codeSample,
+    };
+
+    const empty = renderToString(
+      <ShikiHighlighter {...props} fallback={null} />
+    );
+
+    const custom = renderToString(
+      <ShikiHighlighter {...props} fallback={<em>Loading</em>} />
+    );
+
+    expect(empty).not.toContain('console.log');
+    expect(empty).toContain('javascript');
+    expect(custom).toContain('<em>Loading</em>');
+    expect(custom).not.toContain('console.log');
+  });
+
   describe('Component-specific Props', () => {
     it('renders with default div element', async () => {
       const { container } = render(

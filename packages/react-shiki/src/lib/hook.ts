@@ -182,13 +182,13 @@ export const useHighlight = <F extends OutputFormat = 'react'>(
   // cancellable) or user transformers are supplied (avoids running user
   // callbacks during speculative renders).
   const canHighlightNow =
-    isHydrated && !stableOpts.delay && !stableOpts.transformers?.length;
+    !stableOpts.delay && !stableOpts.transformers?.length;
 
   // Highlight synchronously during render when the highlighter, languages,
   // and themes are already loaded. Falls back to the effect when anything
   // must load or fails.
   const immediate = useMemo((): HighlightResult<F> => {
-    if (!request.resolved.languageId) {
+    if (!isHydrated || !request.resolved.languageId) {
       return null;
     }
 
@@ -210,7 +210,7 @@ export const useHighlight = <F extends OutputFormat = 'react'>(
     } catch {
       return null;
     }
-  }, [request, canHighlightNow, highlighterFactoryRef]);
+  }, [request, isHydrated, canHighlightNow, highlighterFactoryRef]);
 
   const timeoutControl = useRef<TimeoutState>({
     nextAllowedTime: 0,
