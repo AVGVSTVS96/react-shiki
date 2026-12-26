@@ -98,19 +98,11 @@ interface ReactShikiOptions {
   engine?: EngineName | Awaitable<RegexEngine>;
 
   /**
-   * Custom textmate grammars to be preloaded for highlighting.
-   * @deprecated Use preloadLanguages instead.
-   */
-  customLanguages?: LanguageRegistration | LanguageRegistration[];
-
-  /**
    * Preload custom grammars or bundled languages.
-   * Supports custom textmate grammars, replaces deprecated `customLanguages`
    *
-   * Full/web bundles also accept dynamic grammar imports, keeping custom
-   * grammars out of the main bundle. Define them at module scope, preferring
-   * getters: a fresh getter each render re-triggers highlighting, while
-   * swapping a bare promise at runtime is not detected.
+   * The full and web bundles also accept import promises or loaders.
+   * Define loaders at module scope to reuse them across renders. With a
+   * custom highlighter, load grammars when creating the highlighter.
    *
    * @example
    * const preload = [() => import('../langs/mcfunction.json')];

@@ -297,6 +297,9 @@ importers:
       '@vitejs/plugin-react':
         specifier: ^6.2.1
         version: 6.2.1(vite@8.3.6(@types/node@25.9.9)(esbuild@0.27.3)(jiti@2.7.0)(yaml@2.9.1))
+      react-markdown:
+        specifier: ^10.1.0
+        version: 10.1.0(@types/react@19.3.0)(react@19.3.1)(supports-color@7.2.0)
       tailwindcss:
         specifier: ^4.3.5
         version: 4.3.5
@@ -309,6 +312,9 @@ importers:
 
   packages/react-shiki:
     dependencies:
+      '@types/hast':
+        specifier: ^3.0.5
+        version: 3.0.5
       clsx:
         specifier: ^2.1.1
         version: 2.1.1
@@ -340,9 +346,6 @@ importers:
       '@tsdown/css':
         specifier: ^0.23.7
         version: 0.23.7(jiti@2.7.0)(postcss@8.5.32)(tsdown@0.23.7)(yaml@2.9.1)
-      '@types/hast':
-        specifier: ^3.0.5
-        version: 3.0.5
       '@types/node':
         specifier: 25.9.9
         version: 25.9.9

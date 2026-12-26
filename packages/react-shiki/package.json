@@ -1,7 +1,7 @@
 {
   "name": "react-shiki",
   "version": "0.11.3",
-  "description": "Syntax highlighter component for react using shiki",
+  "description": "A React component and hook for highlighting static and streaming code with Shiki.",
   "keywords": [
     "code",
     "highlighter",
@@ -63,6 +63,7 @@
     "typecheck": "tsc"
   },
   "dependencies": {
+    "@types/hast": "^3.0.5",
     "clsx": "^2.1.1",
     "dequal": "^2.0.3",
     "hast-util-to-jsx-runtime": "^2.3.6",
@@ -75,7 +76,6 @@
     "@testing-library/jest-dom": "^7.0.1",
     "@testing-library/react": "^16.3.3",
     "@tsdown/css": "^0.23.7",
-    "@types/hast": "^3.0.5",
     "@types/node": "25.9.9",
     "@types/react": "catalog:",
     "@types/react-dom": "catalog:",
@@ -90,10 +90,10 @@
     "vitest": "^5.1.0"
   },
   "peerDependencies": {
-    "@types/react": ">=16.14.0",
-    "@types/react-dom": ">=16.14.0",
-    "react": ">=16.14.0",
-    "react-dom": ">=16.14.0"
+    "@types/react": ">=18.0.0",
+    "@types/react-dom": ">=18.0.0",
+    "react": ">=18.0.0",
+    "react-dom": ">=18.0.0"
   },
   "peerDependenciesMeta": {
     "@types/react": {

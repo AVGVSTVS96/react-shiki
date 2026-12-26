@@ -21,7 +21,12 @@ import {
   loadHighlighter,
   warnEngineConflict,
 } from './highlighter';
-import { resolveLanguage, resolveLoadedLanguage } from './language';
+import {
+  isLanguageLoaded,
+  resolveLanguage,
+  resolveLoadedLanguage,
+  samePreloads,
+} from './language';
 import { renderReact } from './render';
 import type { LineElements } from './render';
 import { resolveTheme } from './theme';
@@ -36,7 +41,8 @@ type RenderOptions = Pick<
 const useHighlightResources = (
   lang: Language,
   themeInput: Theme | Themes,
-  options: HighlighterOptionsFor<OutputFormat>
+  options: HighlighterOptionsFor<OutputFormat>,
+  preloads: HighlighterOptionsFor<OutputFormat>['preloadLanguages']
 ) => {
   const {
     showLineNumbers,
@@ -59,17 +65,11 @@ const useHighlightResources = (
   // tokenizer checks the grammar, themes and source prefix before resuming.
   const resources = useMemo(
     () => ({
-      ...resolveLanguage(
-        inputs.lang,
-        // oxlint-disable-next-line typescript/no-deprecated -- the hook still honors its own deprecated prop
-        inputs.customLanguages,
-        inputs.langAlias,
-        inputs.preloadLanguages
-      ),
+      ...resolveLanguage(inputs.lang, preloads, inputs.langAlias),
       theme: resolveTheme(inputs.themeInput),
       tokenize: createTokenizer(),
     }),
-    [inputs]
+    [inputs, preloads]
   );
 
   return useMemo(() => {
@@ -226,8 +226,14 @@ export const useHighlight = <F extends OutputFormat = 'react'>(
   optionsInput: HighlighterOptionsFor<F> | undefined,
   highlighterFactory: HighlighterFactory
 ): HighlightResult<F> => {
-  const { cache, transformers, decorations, engine, ...rest } =
-    optionsInput ?? {};
+  const {
+    cache,
+    transformers,
+    decorations,
+    engine,
+    preloadLanguages,
+    ...rest
+  } = optionsInput ?? {};
 
   const callbacks = useStableValue({ transformers, decorations });
 
@@ -235,8 +241,38 @@ export const useHighlight = <F extends OutputFormat = 'react'>(
     Boolean(rest.showLineNumbers || rest.highlightLineNumbers?.length)
   );
 
-  const stableOpts = useStableValue(rest);
-  const resolved = useHighlightResources(lang, themeInput, stableOpts);
+  const shown = useRef<ShownHighlight<F> | undefined>(undefined);
+  const lastAttempt = useRef<HighlightAttempt<F> | undefined>(undefined);
+  const isHydrated = useHydrated();
+  const [loaded, setLoaded] = useState<LoadedHighlight<F>>();
+
+  const config = useStableValue({ lang, themeInput, options: rest });
+  const { options: stableOpts } = config;
+
+  const preloads = useStableValue(preloadLanguages, (a, b) => {
+    const last = lastAttempt.current?.loaded;
+
+    // A replacement loader may arrive with the first import. If the
+    // grammar is still missing, give the replacement one chance to load.
+    const completing =
+      loaded?.request.code === code &&
+      loaded.request.options === stableOpts &&
+      loaded !== last &&
+      (last?.request.options === stableOpts ||
+        isLanguageLoaded(
+          loaded.request.resolved.languageId,
+          loaded.highlighter.getLoadedLanguages()
+        ));
+
+    return samePreloads(a, b, completing);
+  });
+
+  const resolved = useHighlightResources(
+    config.lang,
+    config.themeInput,
+    stableOpts,
+    preloads
+  );
 
   const source = stableOpts.highlighter ?? highlighterFactory;
   const hasCache = Boolean(cache);
@@ -260,11 +296,6 @@ export const useHighlight = <F extends OutputFormat = 'react'>(
     }),
     [code, cacheKey, resolved, stableOpts]
   );
-
-  const shown = useRef<ShownHighlight<F> | undefined>(undefined);
-  const lastAttempt = useRef<HighlightAttempt<F> | undefined>(undefined);
-  const isHydrated = useHydrated();
-  const [loaded, setLoaded] = useState<LoadedHighlight<F>>();
 
   const current = useMemo(() => {
     if (!isHydrated || !request.resolved.languageId) {
@@ -332,15 +363,13 @@ export const useHighlight = <F extends OutputFormat = 'react'>(
   const format = request.options.outputFormat ?? 'react';
 
   useEffect(() => {
-    if (!current) {
-      return;
+    if (current || lastAttempt.current?.loaded !== loaded) {
+      lastAttempt.current = { loaded, callbacks };
     }
 
-    lastAttempt.current = { loaded, callbacks };
-
-    if ('error' in current) {
+    if (current && 'error' in current) {
       console.error('[react-shiki] highlight failed', current.error);
-    } else {
+    } else if (current) {
       warnEngineConflict(highlighterFactory, {
         highlighter: stableOpts.highlighter,
         engine,

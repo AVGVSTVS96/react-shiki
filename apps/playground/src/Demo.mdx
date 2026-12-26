@@ -1,31 +1,20 @@
 import ShikiHighlighter from 'react-shiki';
 import mcfunction from './assets/mcfunction.tmLanguage.json';
-import bosque from './assets/bosque.tmLanguage.json';
+import markdownExample from './markdown.tsx?raw';
 
 # 🎨 react-shiki
 
-Performant client side syntax highlighting component + hook
-for React, powered by  [Shiki](https://shiki.matsu.io/)
+Syntax highlighting for React with [Shiki](https://shiki.style/).
 
-## Features
-
-- 🖼️ Provides both a `ShikiHighlighter` component and a `useShikiHighlighter` hook for more flexibility
-- 🔐 Shiki output is processed from HAST directly into React elements, no `dangerouslySetInnerHTML` required
-- 📦 Full and web bundles with on-demand loading, or a core bundle for custom highlighters
-- 🖌️ Full support for custom TextMate themes and languages
-- 🧬 Automatic highlighting of embedded languages (e.g. TypeScript fenced inside Markdown) via Shiki's `guessEmbeddedLanguages`
-- 🔧 Supports passing custom Shiki transformers to the highlighter, in addition to all other options supported by `codeToHast`
-- 🚰 Performant highlighting of streamed code, with optional throttling
-- 📚 Includes minimal default styles for code blocks
-- 🚀 Shiki dynamically imports only the languages and themes used on a page for optimal performance
-- 🖥️ `ShikiHighlighter` component displays a language label for each code block
-  when `showLanguage` is set to `true` (default)
-- 🎨 Customizable styling of generated code blocks and language labels
-- 📏 Optional line numbers with customizable starting number and styling
+- 🖼️ Use the `ShikiHighlighter` component or render the result of `useShikiHighlighter` yourself.
+- 🚰 Pass a complete block or stream in code. React output reuses completed lines as the code grows.
+- 📦 Load languages and themes on demand, or supply a custom highlighter with the core bundle.
+- 🎨 Combine themes, add line numbers, highlight lines or apply Shiki transformers.
+- 🧬 Highlight embedded code, such as a TypeScript example inside Markdown.
 
 ## Code Examples
 
-Below are examples showcasing different themes and options available in react-shiki. For full documentation and installation instructions see the [README](https://github.com/avgvstvs96/react-shiki) on GitHub.
+See the [README](https://github.com/avgvstvs96/react-shiki) for installation and configuration.
 
 ### Basic Usage
 [View docs →](https://github.com/avgvstvs96/react-shiki#usage)
@@ -34,10 +23,10 @@ Below are examples showcasing different themes and options available in react-sh
 {`
 import ShikiHighlighter from "react-shiki";
 
-function CodeBlock() {
+function CodeBlock({ code }: { code: string }) {
     return (
         <ShikiHighlighter language="jsx" theme="github-dark">
-            {code.trim()}
+            {code}
         </ShikiHighlighter>
     );
 }
@@ -51,10 +40,10 @@ function CodeBlock() {
 {`
 import { useShikiHighlighter } from "react-shiki";
 
-function CodeBlock({ code, language }) {
-    const highlightedCode = useShikiHighlighter(code, language, "dracula");
+function CodeBlock({ code }: { code: string }) {
+    const highlighted = useShikiHighlighter(code, "tsx", "dracula");
 
-    return <div className="code-block">{highlightedCode}</div>;
+    return highlighted ?? <pre>{code}</pre>;
 }
 `.trim()}
 </ShikiHighlighter>
@@ -114,7 +103,7 @@ const highlighter = await createHighlighterCore({
 });
 
 <ShikiHighlighter highlighter={highlighter} language="typescript" theme="ayu-dark">
-    {code.trim()}
+    {code}
 </ShikiHighlighter>
 `.trim()}
 </ShikiHighlighter>
@@ -158,7 +147,7 @@ function CodeBlock({ code }: { code: string }) {
     }}
     defaultColor="dark"
 >
-    {code.trim()}
+    {code}
 </ShikiHighlighter>
 `.trim()}
 </ShikiHighlighter>
@@ -172,7 +161,7 @@ import tokyoNight from "../styles/tokyo-night.json";
 
 // Component
 <ShikiHighlighter language="tsx" theme={tokyoNight}>
-    {code.trim()}
+    {code}
 </ShikiHighlighter>
 
 // Hook
@@ -189,7 +178,7 @@ import mcfunction from "../langs/mcfunction.tmLanguage.json";
 
 // Component
 <ShikiHighlighter language={mcfunction} theme="vitesse-dark">
-    {code.trim()}
+    {code}
 </ShikiHighlighter>
 
 // Hook
@@ -242,61 +231,50 @@ function greet(name) {
 ### Integration with react-markdown
 [View docs →](https://github.com/avgvstvs96/react-shiki#integration-with-react-markdown)
 
+Keep inline code in the text and preserve indentation inside fenced blocks.
+The plugin also recognizes an empty block before the first line arrives.
+
 <ShikiHighlighter language="tsx" theme="catppuccin-mocha">
-{`
-import ReactMarkdown from "react-markdown";
-import ShikiHighlighter, { isInlineCode } from "react-shiki";
-
-const CodeHighlight = ({ className, children, node, ...props }) => {
-    const code = String(children).trim();
-    const match = className?.match(/language-(\\w+)/);
-    const language = match ? match[1] : undefined;
-    const isInline = node ? isInlineCode(node) : undefined;
-
-    return !isInline ? (
-        <ShikiHighlighter language={language} theme="catppuccin-mocha" {...props}>
-            {code}
-        </ShikiHighlighter>
-    ) : (
-        <code className={className} {...props}>
-            {code}
-        </code>
-    );
-};
-`.trim()}
+{markdownExample.trimEnd()}
 </ShikiHighlighter>
 
 ### Custom Transformers
 [View docs →](https://github.com/avgvstvs96/react-shiki#custom-transformers)
 
+React can retry a render. Keep transformers free of side effects and reuse
+the same callbacks while their inputs stay the same.
+
 <ShikiHighlighter language="tsx" theme="poimandres">
 {`
-import { customTransformer } from "../utils/shikiTransformers";
+import { customTransformer } from '../utils/shikiTransformers';
 
-// Component
-<ShikiHighlighter language="tsx" theme="poimandres" transformers={[customTransformer]}>
-    {code.trim()}
+const transformers = [customTransformer];
+
+<ShikiHighlighter language="tsx" theme="poimandres" transformers={transformers}>
+    {code}
 </ShikiHighlighter>
 
-// Hook
-const highlightedCode = useShikiHighlighter(code, "tsx", "poimandres", {
-    transformers: [customTransformer],
+const highlightedCode = useShikiHighlighter(code, 'tsx', 'poimandres', {
+    transformers,
 });
 `.trim()}
 </ShikiHighlighter>
 
-### Throttling Real-time Highlighting
-[View docs →](https://github.com/avgvstvs96/react-shiki#throttling-real-time-highlighting)
+### Streaming Code
+[View docs →](https://github.com/avgvstvs96/react-shiki#streaming)
+
+Pass the text received so far on each update. The component reuses completed
+lines automatically. Set `delay` if you want to limit how often it highlights.
 
 <ShikiHighlighter language="tsx" theme="houston">
 {`
 // With the component
-<ShikiHighlighter language="tsx" theme="houston" delay={150}>
-    {code.trim()}
+<ShikiHighlighter language="tsx" theme="houston">
+    {partialCode}
 </ShikiHighlighter>
 
-// With the hook
-const highlightedCode = useShikiHighlighter(code, "tsx", "houston", {
+// With a minimum of 150 ms between highlights
+const highlighted = useShikiHighlighter(partialCode, "tsx", "houston", {
     delay: 150,
 });
 `.trim()}

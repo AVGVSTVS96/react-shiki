@@ -5,11 +5,14 @@ import { dequal } from 'dequal';
  * Returns a referentially stable version of `value` that only updates when content changes.
  * Uses reference equality as a fast path and deep comparison to prevent unnecessary updates.
  */
-export const useStableValue = <T>(value: T): T => {
+export const useStableValue = <T>(
+  value: T,
+  equal: (a: T, b: T) => boolean = dequal
+): T => {
   const ref = React.useRef(value);
 
   const stable =
-    value === ref.current || dequal(value, ref.current)
+    value === ref.current || equal(value, ref.current)
       ? ref.current
       : value;
 
@@ -23,27 +26,10 @@ export const useStableValue = <T>(value: T): T => {
 // oxlint-disable-next-line eslint/no-empty-function -- the value never changes, so there is nothing to subscribe to
 const subscribeToNothing = () => () => {};
 
-const useMounted = () => {
-  const [mounted, setMounted] = React.useState(false);
-
-  React.useEffect(() => {
-    // oxlint-disable-next-line react/set-state-in-effect -- mounting is the only signal React 16 and 17 give that hydration is over
-    setMounted(true);
-  }, []);
-
-  return mounted;
-};
-
-/**
- * Returns `false` during SSR and hydration, and `true` on client renders.
- * Falls back to a mount effect on React 16/17, which lack `useSyncExternalStore`.
- */
-export const useHydrated: () => boolean =
-  'useSyncExternalStore' in React
-    ? () =>
-        React.useSyncExternalStore(
-          subscribeToNothing,
-          () => true,
-          () => false
-        )
-    : useMounted;
+/** Client rendering can highlight immediately after hydration. */
+export const useHydrated = () =>
+  React.useSyncExternalStore(
+    subscribeToNothing,
+    () => true,
+    () => false
+  );

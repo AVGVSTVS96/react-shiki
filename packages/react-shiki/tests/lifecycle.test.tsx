@@ -1,4 +1,4 @@
-import { StrictMode, Suspense } from 'react';
+import { StrictMode, Suspense, useState } from 'react';
 import type { ReactNode } from 'react';
 import { hydrateRoot } from 'react-dom/client';
 import { renderToString } from 'react-dom/server';
@@ -6,6 +6,7 @@ import {
   act,
   cleanup,
   render,
+  renderHook,
   screen,
   waitFor,
 } from '@testing-library/react';
@@ -446,6 +447,36 @@ describe('when something still has to load', () => {
     expect(screen.getByText('move')).toBeInTheDocument();
   });
 
+  it.each(['getter', 'promise'])(
+    'registers a new grammar when the %s changes without a source edit',
+    async (kind) => {
+      const name = `replace-${kind}`;
+      const props = { code: 'move 10', language: name };
+      const first = async () => pointGrammar(`first-${name}`);
+      const second = async () => pointGrammar(name);
+
+      const { rerender } = render(
+        <Bundled
+          {...props}
+          preloadLanguages={kind === 'getter' ? first : first()}
+        />
+      );
+
+      await screen.findByText('move 10');
+      rerender(
+        <Bundled
+          {...props}
+          preloadLanguages={kind === 'getter' ? second : second()}
+        />
+      );
+      const move = await screen.findByText('move');
+
+      expect(move).toHaveStyle({
+        color: 'rgb(249, 117, 131)',
+      });
+    }
+  );
+
   it('ignores a slow load that finishes after the one that replaced it', async () => {
     const first = deferred<{ default: LanguageRegistration }>();
     const second = deferred<{ default: LanguageRegistration }>();
@@ -479,6 +510,40 @@ describe('when something still has to load', () => {
     await flush();
 
     expect(shownCode()).toBe('new');
+  });
+
+  it('accepts a new loader after a transformer throws', async () => {
+    const report = vi.spyOn(console, 'error');
+    const props = { language: 'point-after-error', code: 'move 10' };
+    const error = new Error('invalid input');
+
+    const { rerender } = render(
+      <Bundled
+        {...props}
+        preloadLanguages={async () => pointGrammar('unrelated')}
+        transformers={[
+          {
+            preprocess() {
+              throw error;
+            },
+          },
+        ]}
+      />
+    );
+
+    await flush();
+    expect(report).toHaveBeenCalledWith(
+      '[react-shiki] highlight failed',
+      error
+    );
+
+    rerender(
+      <Bundled
+        {...props}
+        preloadLanguages={async () => pointGrammar(props.language)}
+      />
+    );
+    await screen.findByText('move');
   });
 
   it('keeps the last highlight when the language becomes invalid', () => {
@@ -904,6 +969,95 @@ describe('delay', () => {
     await advance(50);
     expect(screen.getByText('let')).toHaveAttribute('data-label', 'c');
     expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it.each([0, 100])(
+    'settles after an inline grammar import with delay %i',
+    async (delay) => {
+      const next = deferred<LanguageRegistration>();
+      const language = `inline-${delay}`;
+      let loads = 0;
+
+      const InlineGrammar = () => {
+        const result = useShikiHighlighter(
+          'move 10',
+          language,
+          'github-dark',
+          {
+            delay,
+            preloadLanguages: [
+              async () => {
+                loads += 1;
+
+                return loads === 1
+                  ? pointGrammar(language)
+                  : await next.promise;
+              },
+            ],
+          }
+        );
+
+        return <div data-testid="code">{result}</div>;
+      };
+
+      render(<InlineGrammar />);
+      await advance(0);
+      await advance(100);
+      expect(loads).toBe(1);
+      expect(screen.getByText('move')).toHaveStyle({
+        color: 'rgb(249, 117, 131)',
+      });
+      expect(vi.getTimerCount()).toBe(0);
+    }
+  );
+
+  it('stops waiting if an inline loader has no matching grammar', async () => {
+    const { result } = renderHook(() =>
+      useShikiHighlighter('move 10', 'unknown-point', 'github-dark', {
+        delay: 100,
+        outputFormat: 'tokens',
+        preloadLanguages: async () => pointGrammar('other-grammar'),
+      })
+    );
+
+    await advance(0);
+    await advance(100);
+    expect(result.current?.tokens[0]?.[0]?.content).toBe('move 10');
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('uses a replacement loader batched with the previous import', async () => {
+    const first = deferred<LanguageRegistration>();
+    const language = 'batched-point';
+    const loadFirst = async () => await first.promise;
+    const loadPoint = async () => pointGrammar(language);
+
+    const { result } = renderHook(() => {
+      const [replaced, setReplaced] = useState(false);
+
+      const output = useShikiHighlighter(
+        'move 10',
+        language,
+        'github-dark',
+        {
+          outputFormat: 'tokens',
+          preloadLanguages: replaced ? loadPoint : loadFirst,
+        }
+      );
+
+      return { output, setReplaced };
+    });
+
+    await advance(0);
+
+    await act(async () => {
+      first.resolve(pointGrammar('initial-point'));
+      await vi.advanceTimersByTimeAsync(0);
+      result.current.setReplaced(true);
+    });
+
+    await advance(0);
+    expect(result.current.output?.tokens[0]?.[0]?.content).toBe('move');
   });
 
   it('settles when a hook creates an engine on every render', async () => {
