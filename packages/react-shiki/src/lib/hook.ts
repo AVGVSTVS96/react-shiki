@@ -9,25 +9,28 @@ import type {
   HighlightResultMap,
   Language,
   OutputFormat,
-  PreloadLanguage,
   Theme,
   Themes,
 } from './types';
 
 import { useHydrated, useStableValue } from './utils';
-import { cacheScope, readCache } from './cache';
+import { cacheScope, readCache, writeCache } from './cache';
 import { useFeatureStyles } from './styles';
 import {
   findLoadedHighlighter,
   loadHighlighter,
   warnEngineConflict,
 } from './highlighter';
-import { resolveLanguage, resolveLoadedLanguage } from './language';
+import {
+  isLanguageLoaded,
+  resolveLanguage,
+  resolveLoadedLanguage,
+  samePreloads,
+} from './language';
 import { renderReact } from './render';
 import type { LineElements } from './render';
 import { resolveTheme } from './theme';
 import { createTokenizer } from './tokenize';
-import type { Tokenizer } from './tokenize';
 import { buildShikiOptions } from './options';
 
 type RenderOptions = Pick<
@@ -35,17 +38,59 @@ type RenderOptions = Pick<
   'transformers' | 'decorations'
 >;
 
+const useHighlightResources = (
+  lang: Language,
+  themeInput: Theme | Themes,
+  options: HighlighterOptionsFor<OutputFormat>,
+  preloads: HighlighterOptionsFor<OutputFormat>['preloadLanguages']
+) => {
+  const {
+    showLineNumbers,
+    startingLineNumber,
+    highlightLineNumbers,
+    delay,
+    meta,
+    rootStyle,
+    tabindex,
+    ...tokenOptions
+  } = options;
+
+  const inputs = useStableValue({
+    lang,
+    themeInput,
+    ...tokenOptions,
+  });
+
+  // Presentation changes can reuse tokens. After an interrupted render the
+  // tokenizer checks the grammar, themes and source prefix before resuming.
+  const resources = useMemo(
+    () => ({
+      ...resolveLanguage(inputs.lang, preloads, inputs.langAlias),
+      theme: resolveTheme(inputs.themeInput),
+      tokenize: createTokenizer(),
+    }),
+    [inputs, preloads]
+  );
+
+  return useMemo(() => {
+    const { languageId, langsToLoad, theme, tokenize } = resources;
+    const lineElements: LineElements = new WeakMap();
+
+    return {
+      languageId,
+      langsToLoad,
+      themesToLoad: theme.themesToLoad,
+      shikiOptions: buildShikiOptions(languageId, theme, options),
+      tokenize,
+      lineElements,
+    };
+  }, [resources, options]);
+};
+
 interface HighlightRequest<F extends OutputFormat> {
   code: string;
   cacheKey: string | undefined;
-  resolved: {
-    languageId: string;
-    langsToLoad: PreloadLanguage[];
-    themesToLoad: Theme[];
-    shikiOptions: CodeToHastOptions;
-    tokenize: Tokenizer;
-    lineElements: LineElements;
-  };
+  resolved: ReturnType<typeof useHighlightResources>;
   options: HighlighterOptionsFor<F>;
 }
 
@@ -107,7 +152,6 @@ interface ShownHighlight<F extends OutputFormat> {
   format: OutputFormat;
   result: HighlightResultMap[F];
   callbacks: RenderOptions;
-  loaded?: LoadedHighlight<F>;
 }
 
 /** Only missing resources and explicitly delayed requests need an effect. */
@@ -178,61 +222,53 @@ export const useHighlight = <F extends OutputFormat = 'react'>(
   optionsInput: HighlighterOptionsFor<F> | undefined,
   highlighterFactory: HighlighterFactory
 ): HighlightResult<F> => {
-  const { cache, transformers, decorations, engine, ...rest } =
-    optionsInput ?? {};
+  const {
+    cache,
+    transformers,
+    decorations,
+    engine,
+    preloadLanguages,
+    ...rest
+  } = optionsInput ?? {};
 
   const callbacks = useStableValue({ transformers, decorations });
 
-  // This hook owns the line-number/highlight output, so it also owns the
-  // corresponding styles. The primitive boolean limits effect reruns.
   useFeatureStyles(
     Boolean(rest.showLineNumbers || rest.highlightLineNumbers?.length)
   );
 
-  const stableLang = useStableValue(lang);
-  const stableTheme = useStableValue(themeInput);
-  const stableOpts = useStableValue(rest);
+  const shown = useRef<ShownHighlight<F> | undefined>(undefined);
+  const lastLoad = useRef<LoadedHighlight<F> | undefined>(undefined);
+  const isHydrated = useHydrated();
+  const [loaded, setLoaded] = useState<LoadedHighlight<F>>();
 
-  const {
-    showLineNumbers,
-    startingLineNumber,
-    highlightLineNumbers,
-    delay,
-    meta,
-    rootStyle,
-    tabindex,
-    ...tokenOptions
-  } = stableOpts;
+  const config = useStableValue({ lang, themeInput, options: rest });
+  const { options: stableOpts } = config;
 
-  const inputs = useStableValue(tokenOptions);
+  const preloads = useStableValue(preloadLanguages, (a, b) => {
+    const last = lastLoad.current;
 
-  // Presentation changes can reuse tokens. After an interrupted render the
-  // tokenizer checks the grammar, themes and source prefix before resuming.
-  const resources = useMemo(
-    () => ({
-      ...resolveLanguage(
-        stableLang,
-        inputs.preloadLanguages,
-        inputs.langAlias
-      ),
-      theme: resolveTheme(stableTheme),
-      tokenize: createTokenizer(),
-    }),
-    [stableLang, stableTheme, inputs]
+    // A replacement loader may arrive with the first import. If the
+    // grammar is still missing, give the replacement one chance to load.
+    const completing =
+      loaded?.request.code === code &&
+      loaded.request.options === stableOpts &&
+      loaded !== last &&
+      (last?.request.options === stableOpts ||
+        isLanguageLoaded(
+          loaded.request.resolved.languageId,
+          loaded.highlighter.getLoadedLanguages()
+        ));
+
+    return samePreloads(a, b, completing);
+  });
+
+  const resolved = useHighlightResources(
+    config.lang,
+    config.themeInput,
+    stableOpts,
+    preloads
   );
-
-  const resolved = useMemo(() => {
-    const { languageId, langsToLoad, theme, tokenize } = resources;
-
-    return {
-      languageId,
-      langsToLoad,
-      themesToLoad: theme.themesToLoad,
-      shikiOptions: buildShikiOptions(languageId, theme, stableOpts),
-      tokenize,
-      lineElements: new WeakMap(),
-    };
-  }, [resources, stableOpts]);
 
   const source = stableOpts.highlighter ?? highlighterFactory;
   const hasCache = Boolean(cache);
@@ -257,10 +293,6 @@ export const useHighlight = <F extends OutputFormat = 'react'>(
     [code, cacheKey, resolved, stableOpts]
   );
 
-  const shown = useRef<ShownHighlight<F> | undefined>(undefined);
-  const isHydrated = useHydrated();
-  const [loaded, setLoaded] = useState<LoadedHighlight<F>>();
-
   const current = useMemo(() => {
     if (!isHydrated || !request.resolved.languageId) {
       return null;
@@ -279,7 +311,8 @@ export const useHighlight = <F extends OutputFormat = 'react'>(
     if (
       request.options.delay &&
       (loaded?.request !== request ||
-        (previous?.loaded === loaded && previous.callbacks !== callbacks))
+        (lastLoad.current === loaded &&
+          previous?.callbacks !== callbacks))
     ) {
       return null;
     }
@@ -313,43 +346,22 @@ export const useHighlight = <F extends OutputFormat = 'react'>(
     setLoaded
   );
 
-  const lastWrite = useRef<
-    { cache: HighlightCache; key: string } | undefined
-  >(undefined);
+  const undoWrite = useRef<ReturnType<typeof writeCache>>(undefined);
 
   useEffect(() => {
-    // StrictMode immediately replays mount effects. Undo only our own write.
-    const entry = lastWrite.current;
-
-    if (entry?.cache instanceof Map) {
-      entry.cache.delete(entry.key);
-    }
-
-    lastWrite.current = undefined;
+    // StrictMode replays mount effects. Undo the simulated unmount.
+    undoWrite.current?.();
 
     return () => {
-      const {
-        cache: target,
-        cacheKey: key,
-        result,
-      } = shown.current ?? {};
-
-      if (
-        target &&
-        key &&
-        result != null &&
-        result !== '' &&
-        target.get(key) === undefined
-      ) {
-        target.set(key, result);
-        lastWrite.current = { cache: target, key };
-      }
+      undoWrite.current = writeCache(shown.current);
     };
   }, []);
 
   const format = request.options.outputFormat ?? 'react';
 
   useEffect(() => {
+    lastLoad.current = loaded;
+
     if (current && 'error' in current) {
       console.error('[react-shiki] highlight failed', current.error);
     } else if (current) {
@@ -357,7 +369,7 @@ export const useHighlight = <F extends OutputFormat = 'react'>(
         highlighter: stableOpts.highlighter,
         engine,
       });
-      shown.current = { cache, ...current, format, callbacks, loaded };
+      shown.current = { cache, ...current, format, callbacks };
     }
   }, [
     cache,

@@ -1,11 +1,12 @@
 # 🎨 react-shiki
 
-A performant client-side syntax highlighting component and hook for React, built with [Shiki](https://shiki.matsu.io/).
+Syntax highlighting for React with [Shiki](https://shiki.style/). Render a complete code block or pass the text as it streams in.
 
 <!--toc:start-->
 - [🎨 react-shiki](#-react-shiki)
   - [Features](#features)
   - [Installation](#installation)
+    - [Upgrading to 0.12](#upgrading-to-012)
   - [Usage](#usage)
   - [Bundle Options](#bundle-options)
     - [`react-shiki` (Full Bundle)](#react-shiki-full-bundle)
@@ -60,15 +61,23 @@ A performant client-side syntax highlighting component and hook for React, built
 
 ## Installation
 
-Version 0.12 requires React and React DOM 18 or later. If you used `customLanguages`, rename it to `preloadLanguages`. If you used both, combine their entries in one array with custom registrations first.
+Use React and React DOM 18 or later. If you use TypeScript, install the matching React types.
 
 ```bash
 npm i react-shiki
 ```
 
-## Usage
+### Upgrading to 0.12
 
-You can use either the `ShikiHighlighter` component or the `useShikiHighlighter` hook to highlight code.
+Rename `customLanguages` to [`preloadLanguages`](#preloading-languages) in both JavaScript and TypeScript. If you used both, combine the entries in one array with custom registrations first. You can still pass a grammar directly as `language`.
+
+The [default engine](#full-and-web-bundles) is now JavaScript. Set `engine="oniguruma"` throughout your app to keep the previous behavior.
+
+The component [shows the source while loading](#rendering-performance), including in server-rendered HTML. Pass `fallback={null}` to keep the code area empty. If a transformer hides sensitive content, remove that content before passing the source to the component.
+
+[Transformers and decoration callbacks](#custom-transformers) now run during rendering. Keep them free of side effects because React may retry a render.
+
+## Usage
 
 **Using the Component:**
 
@@ -247,13 +256,13 @@ Token output is for when you need to own rendering yourself; it is intentionally
 
 ### Common Configuration Options
 
-The core inputs, positional arguments on the hook, props/children on the component:
+Pass the code as the component’s children and set `language` and `theme` as props. The hook takes these three inputs as positional arguments.
 
 | Input               | Type               | Default         | Description                                                                   |
 | ------------------- | ------------------ | --------------- | ----------------------------------------------------------------------------- |
 | `code`            | `string`           | -               | Code to highlight                                                               |
 | `language`          | `string \| object` | -               | Language to highlight, built-in or custom TextMate grammar object             |
-| `theme`             | `string \| object` | `'github-dark'` | Single or multi-theme configuration, built-in or custom TextMate theme object |
+| `theme`             | `string \| object` | -               | A named theme, a custom TextMate theme or a map of themes |
 
 #### react-shiki Options
 
@@ -265,7 +274,7 @@ The core inputs, positional arguments on the hook, props/children on the compone
 | `engine`            | `'javascript' \| 'oniguruma' \| Awaitable<RegexEngine>` | `'javascript'` | The first block to load a bundle chooses its [engine](#regexp-engines). |
 | `highlighter`       | `Highlighter \| HighlighterCore` | -  | Custom highlighter instance, required for the core bundle                     |
 | `outputFormat`      | `string`           | `'react'`       | Output format: 'react' for React nodes, 'html' for HTML string, or 'tokens' for Shiki tokens (hook only, experimental) |
-| `preloadLanguages`  | `array`            | `[]`            | Preload bundled language IDs, custom grammar objects, or dynamic grammar imports |
+| `preloadLanguages`  | `PreloadLanguage \| PreloadLanguage[]` | `[]` | Preload bundled language IDs, custom grammars or dynamic imports. |
 | `showLineNumbers`   | `boolean`          | `false`         | Display line numbers alongside code                                           |
 | `startingLineNumber` | `number`           | `1`             | Starting line number when line numbers are enabled                           |
 | `highlightLineNumbers` | `number[]`     | -               | Displayed line numbers to highlight                                           |
@@ -471,7 +480,7 @@ const highlightedCode = useShikiHighlighter(code, "mcfunction", "github-dark", {
 
 #### Preloading Languages
 
-If highlighting is dynamic at runtime, preload custom languages. 
+To make custom grammars available by name, pass them to `preloadLanguages` in the full or web bundle. Bundled languages load automatically.
 
 ```tsx
 import mcfunction from "../langs/mcfunction.tmLanguage.json";
@@ -492,10 +501,9 @@ const highlightedCode = useShikiHighlighter(code, "typescript", "github-dark", {
 });
 ```
 
-Custom grammars can also be dynamic imports, keeping them out of the main bundle. Reference them by the grammar's `name` field:
+Use dynamic imports to keep custom grammars out of your initial bundle. Define the loaders once outside the component so rerenders can reuse them. Reference each grammar by its `name` field.
 
 ```tsx
-// Module scope: stable identity across renders, fetched on first highlight
 const preloadLanguages = [
   () => import("../langs/mcfunction.tmLanguage.json"),
   () => import("../langs/bosque.tmLanguage.json"),
@@ -510,11 +518,7 @@ const preloadLanguages = [
 </ShikiHighlighter>
 ```
 
-> [!IMPORTANT]
-> Define dynamic imports at module scope, preferring the getter form (`() => import(...)`). A fresh arrow function on every render re-triggers highlighting; bare promises are compared by type, so swapping one at runtime won't be picked up.
-
-> [!NOTE] 
-> Bundled languages are loaded on demand and do not need to be preloaded. `preloadLanguages` applies to the full and web bundles; with a custom highlighter, load languages in `createHighlighterCore` instead.
+You can also pass an import promise. A loader such as `() => import(...)` waits until the grammar is needed. When you supply a custom highlighter, load the grammars in `createHighlighterCore`.
 
 ### Language Aliases
 

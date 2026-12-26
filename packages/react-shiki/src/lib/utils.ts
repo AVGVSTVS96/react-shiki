@@ -5,11 +5,14 @@ import { dequal } from 'dequal';
  * Returns a referentially stable version of `value` that only updates when content changes.
  * Uses reference equality as a fast path and deep comparison to prevent unnecessary updates.
  */
-export const useStableValue = <T>(value: T): T => {
+export const useStableValue = <T>(
+  value: T,
+  equal: (a: T, b: T) => boolean = dequal
+): T => {
   const ref = React.useRef(value);
 
   const stable =
-    value === ref.current || dequal(value, ref.current)
+    value === ref.current || equal(value, ref.current)
       ? ref.current
       : value;
 

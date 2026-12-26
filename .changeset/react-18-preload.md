@@ -2,6 +2,8 @@
 "react-shiki": minor
 ---
 
-React and React DOM 18 or later are now required. If you use TypeScript, update the corresponding React types as well.
+**Breaking change.** React and React DOM 18 or later are now required. If you use TypeScript, update the React types to match.
 
-Rename `customLanguages` to `preloadLanguages`. If you used both options, combine the grammars in one array. Put your custom registrations first to preserve their priority when names overlap.
+Replace `customLanguages` with `preloadLanguages` in both JavaScript and TypeScript. If you used both, combine their entries in one array with custom registrations first. You can still pass a grammar directly as `language`.
+
+Inline grammar loaders no longer trigger an endless reload. Changing a grammar import promise now loads the replacement.
