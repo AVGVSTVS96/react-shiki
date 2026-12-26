@@ -74,8 +74,14 @@ export const warnEngineConflict = (
     isDevelopment()
   ) {
     selected.warned = true;
+
+    const advice =
+      typeof engine === 'string'
+        ? 'Omit the engine prop to reuse it.'
+        : 'Create the engine once at module scope and reuse the same instance.';
+
     console.warn(
-      '[react-shiki] This bundle shares the first engine it loads. The conflicting engine prop was ignored. Pass a custom highlighter to use a different engine.'
+      `[react-shiki] This bundle kept the first engine it loaded. ${advice} Pass a custom highlighter to use a different engine.`
     );
   }
 };

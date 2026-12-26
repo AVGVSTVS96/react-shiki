@@ -448,7 +448,7 @@ describe('when something still has to load', () => {
   });
 
   it.each(['getter', 'promise'])(
-    'loads a replacement grammar %s even if the source stays the same',
+    'registers a new grammar when the %s changes without a source edit',
     async (kind) => {
       const name = `replace-${kind}`;
       const props = { code: 'move 10', language: name };
@@ -916,6 +916,47 @@ describe('delay', () => {
     expect(vi.getTimerCount()).toBe(0);
   });
 
+  it('keeps callback changes throttled after a transformer throws', async () => {
+    const report = vi.spyOn(console, 'error');
+    const error = new Error('invalid update');
+
+    const update = (label: string) => (
+      <Core
+        code="let a"
+        delay={100}
+        highlighter={highlighter}
+        transformers={[
+          {
+            preprocess(source) {
+              if (!label) {
+                throw error;
+              }
+
+              return label + source;
+            },
+          },
+        ]}
+      />
+    );
+
+    const { rerender } = render(update('first '));
+    await advance(0);
+    rerender(update(''));
+    await advance(100);
+
+    rerender(update(''));
+    rerender(update('last '));
+    expect(report).toHaveBeenCalledExactlyOnceWith(
+      '[react-shiki] highlight failed',
+      error
+    );
+    expect(shownCode()).toBe('first let a');
+
+    await advance(100);
+    expect(shownCode()).toBe('last let a');
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
   it('applies the latest inline decoration without restarting the timer', async () => {
     const { rerender } = render(<Decorated label="a" delay={100} />);
     await advance(0);
@@ -1020,10 +1061,14 @@ describe('delay', () => {
   });
 
   it('settles when a hook creates an engine on every render', async () => {
+    const warn = vi.spyOn(console, 'warn');
     render(<InlineEngine />);
     await advance(0);
     await advance(100);
     expect(shownCode()).toBe('let a');
+    expect(warn).toHaveBeenCalledExactlyOnceWith(
+      expect.stringContaining('once at module scope')
+    );
     expect(vi.getTimerCount()).toBe(0);
   });
 

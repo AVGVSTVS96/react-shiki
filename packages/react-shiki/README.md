@@ -518,7 +518,7 @@ const preloadLanguages = [
 </ShikiHighlighter>
 ```
 
-You can also pass an import promise. A loader such as `() => import(...)` waits until the grammar is needed. When you supply a custom highlighter, load the grammars in `createHighlighterCore`.
+You can also pass an import promise. A loader such as `() => import(...)` waits until the grammar is needed. Shiki keeps the first grammar registered under each name. To switch to a revised grammar, give it a new name or supply a highlighter with that version loaded.
 
 ### Language Aliases
 

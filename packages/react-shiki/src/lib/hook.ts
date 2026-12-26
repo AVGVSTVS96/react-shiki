@@ -151,6 +151,10 @@ interface ShownHighlight<F extends OutputFormat> {
   cacheKey?: string;
   format: OutputFormat;
   result: HighlightResultMap[F];
+}
+
+interface HighlightAttempt<F extends OutputFormat> {
+  loaded?: LoadedHighlight<F>;
   callbacks: RenderOptions;
 }
 
@@ -238,7 +242,7 @@ export const useHighlight = <F extends OutputFormat = 'react'>(
   );
 
   const shown = useRef<ShownHighlight<F> | undefined>(undefined);
-  const lastLoad = useRef<LoadedHighlight<F> | undefined>(undefined);
+  const lastAttempt = useRef<HighlightAttempt<F> | undefined>(undefined);
   const isHydrated = useHydrated();
   const [loaded, setLoaded] = useState<LoadedHighlight<F>>();
 
@@ -246,7 +250,7 @@ export const useHighlight = <F extends OutputFormat = 'react'>(
   const { options: stableOpts } = config;
 
   const preloads = useStableValue(preloadLanguages, (a, b) => {
-    const last = lastLoad.current;
+    const last = lastAttempt.current?.loaded;
 
     // A replacement loader may arrive with the first import. If the
     // grammar is still missing, give the replacement one chance to load.
@@ -304,15 +308,14 @@ export const useHighlight = <F extends OutputFormat = 'react'>(
       return { result: cached, cacheKey: request.cacheKey };
     }
 
-    // A completed load consumes the latest callbacks. A later change waits
-    // for the next tick, even when only an inline callback has changed.
-    const previous = shown.current;
+    // Even a failed attempt consumes its turn. A new callback waits
+    // for the next tick while the last successful output stays visible.
+    const previous = lastAttempt.current;
 
     if (
       request.options.delay &&
       (loaded?.request !== request ||
-        (lastLoad.current === loaded &&
-          previous?.callbacks !== callbacks))
+        (previous?.loaded === loaded && previous.callbacks !== callbacks))
     ) {
       return null;
     }
@@ -360,7 +363,9 @@ export const useHighlight = <F extends OutputFormat = 'react'>(
   const format = request.options.outputFormat ?? 'react';
 
   useEffect(() => {
-    lastLoad.current = loaded;
+    if (current || lastAttempt.current?.loaded !== loaded) {
+      lastAttempt.current = { loaded, callbacks };
+    }
 
     if (current && 'error' in current) {
       console.error('[react-shiki] highlight failed', current.error);
@@ -369,7 +374,7 @@ export const useHighlight = <F extends OutputFormat = 'react'>(
         highlighter: stableOpts.highlighter,
         engine,
       });
-      shown.current = { cache, ...current, format, callbacks };
+      shown.current = { cache, ...current, format };
     }
   }, [
     cache,
