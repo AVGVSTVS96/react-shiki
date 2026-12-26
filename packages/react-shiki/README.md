@@ -36,7 +36,9 @@ A performant client-side syntax highlighting component and hook for React, built
     - [Integration with react-markdown](#integration-with-react-markdown)
     - [Handling Inline Code](#handling-inline-code)
   - [Performance](#performance)
+    - [Rendering Performance](#rendering-performance)
     - [Throttling Real-time Highlighting](#throttling-real-time-highlighting)
+    - [Caching Across Remounts](#caching-across-remounts)
 <!--toc:end-->
 
 ## Features
@@ -583,17 +585,21 @@ const highlightedCode = useShikiHighlighter(code, "indents", "github-dark", {
 
 ### Custom Transformers
 
+React can retry a render, so keep transformers and decoration callbacks free of side effects. Define the array outside the component or use `useMemo` if your callbacks depend on props. Recreating a callback on each render makes react-shiki highlight the block again.
+
 ```tsx
 import { customTransformer } from "../utils/shikiTransformers";
 
+const transformers = [customTransformer];
+
 // Component
-<ShikiHighlighter language="tsx" transformers={[customTransformer]}>
+<ShikiHighlighter language="tsx" theme="github-dark" transformers={transformers}>
   {code.trim()}
 </ShikiHighlighter>
 
 // Hook
 const highlightedCode = useShikiHighlighter(code, "tsx", "github-dark", {
-  transformers: [customTransformer],
+  transformers,
 });
 ```
 
@@ -788,17 +794,15 @@ const CodeHighlight = ({
 
 On React 18 and later, blocks with a loaded language and named theme can appear highlighted on the first render. React 16 and 17 wait until the component mounts. When resources are loading, new blocks start empty and existing blocks keep their previous highlight.
 
-Transformers run during rendering. React may retry a render, so keep transformers free of side effects. Use `delay` to throttle highlighting, including the initial render.
-
 Highlighting large amounts of code is still CPU-bound. When mounting many blocks at once, consider wrapping the update in a React [transition](https://react.dev/reference/react/startTransition) so React can yield between blocks.
 
-Server-rendered blocks render empty during SSR and hydration, then highlight on the client immediately after.
+Server-rendered blocks stay empty until hydration finishes.
 
-Default React output is built directly from Shiki tokens (`codeToTokens`), skipping HAST conversion. Options that need Shiki's HAST pipeline (`transformers`, `decorations`, `structure: 'inline'`, `mergeWhitespaces: 'never'`, `mergeSameStyleTokens`) automatically fall back to `codeToHast` with identical output.
+By default, react-shiki builds React elements directly from Shiki tokens. It uses Shiki's full markup pipeline for transformers, decorations, inline output, `mergeWhitespaces: 'never'` and `mergeSameStyleTokens: true`.
 
 ### Throttling Real-time Highlighting
 
-To reduce highlighting work for frequently changing code:
+Set `delay` to the minimum interval between highlights in milliseconds. The first highlight runs on the next timer tick. During the interval, the previous highlight stays visible until the latest update is ready. Cache hits are immediate.
 
 ```tsx
 // With the component
@@ -814,7 +818,7 @@ const highlightedCode = useShikiHighlighter(code, "tsx", "github-dark", {
 
 ### Caching Across Remounts
 
-Lists that remount their content, like chat transcripts when switching threads or virtualized lists while scrolling, highlight every code block again by default. Pass a `Map` as `cache` and unchanged blocks paint on their first render instead:
+Share a `Map` across blocks to reuse highlights when switching conversations or scrolling through a virtualized list.
 
 ```tsx
 const cache = new Map();
@@ -824,9 +828,9 @@ const cache = new Map();
 </ShikiHighlighter>
 ```
 
-- A block's output is stored when it unmounts, so the partial code of a streaming block is never cached.
-- Entries are scoped to the highlighter, code, language, theme and options. Blocks with custom transformers bypass the cache because callbacks can depend on values outside the block.
-- The cache is yours: keep one per app or per conversation and `clear()` it when that content goes away.
+Each block stores its last displayed highlight on unmount. Intermediate updates while the block stays mounted never fill the cache. Custom transformers and decoration callbacks bypass the cache because their output can depend on other values.
+
+Keep a cache per app or conversation. Call `cache.clear()` when you discard that content or replace a grammar or theme on a custom highlighter.
 
 ---
 
