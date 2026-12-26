@@ -622,6 +622,45 @@ describe('when something still has to load', () => {
 });
 
 describe('server rendering', () => {
+  it.each(['react', 'html'] as const)(
+    'preserves inline line breaks through %s hydration',
+    async (outputFormat) => {
+      const element = (
+        <ShikiHighlighter
+          language="javascript"
+          theme="github-dark"
+          highlighter={highlighter}
+          structure="inline"
+          outputFormat={outputFormat}
+        >
+          {'let a\r\n\r\nlet b'}
+        </ShikiHighlighter>
+      );
+
+      const container = document.createElement('div');
+      container.innerHTML = renderToString(element);
+      expect(container.querySelectorAll('br')).toHaveLength(2);
+      expect(container.querySelector('pre')).toBeNull();
+
+      const errors: unknown[] = [];
+
+      const root = await act(async () =>
+        hydrateRoot(container, element, {
+          onRecoverableError: (error) => {
+            errors.push(error);
+          },
+        })
+      );
+
+      expect(errors).toStrictEqual([]);
+      expect(container.querySelector('span[style]')).not.toBeNull();
+      expect(container.querySelectorAll('br')).toHaveLength(2);
+      act(() => {
+        root.unmount();
+      });
+    }
+  );
+
   it.each<['react' | 'html']>([['react'], ['html']])(
     'hydrates plain code with a populated %s cache',
     async (outputFormat) => {

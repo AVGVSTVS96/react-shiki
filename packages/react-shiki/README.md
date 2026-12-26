@@ -798,7 +798,10 @@ On React 18 and later, blocks with a loaded language and named theme can appear 
 
 While the first highlight loads, `ShikiHighlighter` shows plain code with the same line numbering and highlighted lines. Server-rendered pages include that code in the initial HTML. Import `react-shiki/css` in your app to apply the default styles before hydration.
 
-Pass `fallback={null}` to keep the code area empty, or `fallback={<Skeleton />}` to show a placeholder. The default fallback displays the original source before any transformers run. The language label stays visible unless you set `showLanguage={false}`. The hook still returns `null` until the first highlight is ready.
+Pass `fallback={null}` to leave the code area empty or `fallback={<Skeleton />}` to show a placeholder. The language label stays visible unless you set `showLanguage={false}`. The hook returns `null` until the first highlight is ready.
+
+> [!IMPORTANT]
+> The default fallback displays the original source before transformers run. If a transformer hides content, remove it from the source first or supply a safe fallback.
 
 When you change languages or themes, the previous highlight stays visible while new assets load.
 

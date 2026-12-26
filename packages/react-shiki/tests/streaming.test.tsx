@@ -75,6 +75,7 @@ const markup = () => screen.getByTestId('shiki-container').innerHTML;
 
 const markupAtOnce = (element: ReactNode) => {
   const { container, unmount } = render(element);
+  expect(container.querySelector('pre.github-dark')).toBeInTheDocument();
   const html = container.firstElementChild?.innerHTML;
   unmount();
 
@@ -83,9 +84,21 @@ const markupAtOnce = (element: ReactNode) => {
 
 const matchesFinalBlock = () => {
   const actual = screen.getByTestId('shiki-container');
+  expect(actual.querySelector('pre.github-dark')).toBeInTheDocument();
   const expected = render(block(code));
 
   return actual.isEqualNode(expected.container.firstElementChild);
+};
+
+const countLines: HighlighterOptions = {
+  transformers: [
+    {
+      name: 'count',
+      pre(node) {
+        node.properties['data-lines'] = this.lines.length;
+      },
+    },
+  ],
 };
 
 describe('growing code', () => {
@@ -99,6 +112,7 @@ describe('growing code', () => {
         startingLineNumber: 10,
       },
     ],
+    ['with a transformer', countLines],
     ['as HTML', { outputFormat: 'html' }],
   ])('has the DOM of a block highlighted at once, %s', (_, options) => {
     const expected = updates(7).map((text) =>
@@ -116,35 +130,18 @@ describe('growing code', () => {
     expect(actual).toStrictEqual(expected);
   });
 
-  it('runs transformers on the updated code', async () => {
-    const options: HighlighterOptions = {
-      transformers: [
-        {
-          name: 'count',
-          pre(node) {
-            node.properties['data-lines'] = this.lines.length;
-          },
-        },
-      ],
-    };
+  it('runs transformers on the updated code', () => {
+    const { container, rerender } = render(block('let a', countLines));
+    expect(container.querySelector('pre')).toHaveAttribute(
+      'data-lines',
+      '1'
+    );
 
-    const { container, rerender } = render(block('let a', options));
-
-    await waitFor(() => {
-      expect(container.querySelector('pre')).toHaveAttribute(
-        'data-lines',
-        '1'
-      );
-    });
-
-    rerender(block('let a\nlet b', options));
-
-    await waitFor(() => {
-      expect(container.querySelector('pre')).toHaveAttribute(
-        'data-lines',
-        '2'
-      );
-    });
+    rerender(block('let a\nlet b', countLines));
+    expect(container.querySelector('pre')).toHaveAttribute(
+      'data-lines',
+      '2'
+    );
   });
 
   it.each([

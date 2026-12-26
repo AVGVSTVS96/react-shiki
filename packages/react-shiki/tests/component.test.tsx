@@ -21,19 +21,18 @@ const getLanguageLabel = (container: HTMLElement | null) =>
   container?.querySelector<HTMLElement>('[data-slot="language-label"]');
 
 describe('ShikiHighlighter Component', () => {
-  it('renders inline code without a block wrapper on the server', () => {
+  it('shows plain code when the supplied style is malformed', () => {
     const html = renderToString(
       <ShikiHighlighter
         language="js"
         theme="github-dark"
-        structure="inline"
+        meta={{ style: 'color-red' }}
       >
         {codeSample}
       </ShikiHighlighter>
     );
 
     expect(html).toContain('console.log');
-    expect(html).not.toContain('<pre');
   });
 
   it('supports custom and empty loading states', () => {
@@ -280,7 +279,9 @@ describe('ShikiHighlighter Component', () => {
         expect(innerDiv).toBeInTheDocument();
         expect(innerDiv?.dataset.slot).toBe('content');
 
-        expect(container.querySelector('pre')).toBeInTheDocument();
+        expect(
+          container.querySelector('pre.github-dark')
+        ).toBeInTheDocument();
         expect(container.querySelector('code')).toBeInTheDocument();
       });
     });
@@ -307,7 +308,7 @@ describe('ShikiHighlighter Component', () => {
 
         const shikiContainer = getContainer(container);
         expect(
-          shikiContainer?.querySelector('pre.shiki')
+          shikiContainer?.querySelector('pre.github-dark')
         ).toBeInTheDocument();
         expect(shikiContainer?.querySelector('code')).toBeInTheDocument();
       });
