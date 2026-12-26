@@ -15,8 +15,8 @@ interface FinishedLines {
 }
 
 /**
- * Tokenizes `code`. While it grows, keeps the tokens of finished lines, by
- * reference, and tokenizes only from the last line with content.
+ * Keeps the token arrays of completed lines and resumes at the last
+ * line with content as the source grows.
  */
 export type Tokenizer = (
   highlighter: HighlighterCore,
@@ -25,9 +25,9 @@ export type Tokenizer = (
 ) => TokensResult;
 
 /**
- * The loaded grammar and themes that finished lines depend on, or `null` if
- * Shiki can't resume: ANSI has no grammar state, and state is looked up by
- * theme name, so every theme needs a loaded, unique one.
+ * Returns the grammar and themes that own the saved state, or `null` if
+ * Shiki cannot resume. ANSI has no grammar state. Shiki looks up the state
+ * by theme name, so each loaded theme needs a unique name.
  */
 const findDependencies = (
   highlighter: HighlighterCore,
@@ -83,7 +83,6 @@ const findDependencies = (
 export const createTokenizer = (): Tokenizer => {
   let dependencies: unknown[] | null = null;
   let finished: FinishedLines | undefined;
-
   let last: { code: string; result: TokensResult } | undefined;
 
   const tokenize: Tokenizer = (highlighter, code, options) => {
@@ -101,7 +100,7 @@ export const createTokenizer = (): Tokenizer => {
       return last.result;
     }
 
-    // Code that never grows is tokenized in one go, at no extra cost.
+    // Static blocks need a single call to Shiki.
     if (!finished || !canResume) {
       finished = { code: '', tokens: [] };
 
@@ -148,7 +147,9 @@ export const createTokenizer = (): Tokenizer => {
 
     const rest = tokenizeFrom(finished, code.slice(finished.code.length));
 
-    // Shiki keys getLastGrammarState by the original token array.
+    // Shiki keys getLastGrammarState by the original token array, so finished
+    // lines are prepended in place. Spreading them into `unshift` would
+    // overflow the stack on very long code.
     const { tokens } = rest;
     const count = finished.tokens.length;
     tokens.length += count;

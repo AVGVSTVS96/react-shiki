@@ -2,8 +2,8 @@
 "react-shiki": minor
 ---
 
-Show highlighted code on the first render when the language and named theme are ready. React output now uses Shiki tokens directly when possible.
+Highlight code on the first client render when the language and named theme are loaded. React output now uses Shiki tokens directly for common options. Setting `delay` still defers the first highlight.
 
-Custom transformers now run during rendering and bypass the shared cache. Keep them free of side effects because React can retry a render. Blocks using different highlighter instances can safely share a cache.
+**Breaking change.** Transformers and decoration callbacks now run during rendering. Keep them free of side effects because React can retry a render. These callbacks bypass the shared cache.
 
-Add Shiki's multi-theme `colorsRendering` option to the component and hook types.
+Keep cached results separate across highlighters, grammars and grammar states. Add the multi-theme `colorsRendering` option to the component and hook types.

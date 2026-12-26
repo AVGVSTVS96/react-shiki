@@ -144,7 +144,7 @@ interface ReactShikiOptions {
    *   createHighlighterCore,
    *   createOnigurumaEngine,
    *   useShikiHighlighter
-   * } from "react-shiki";
+   * } from "react-shiki/core";
    *
    * const customHighlighter = await createHighlighterCore({
    *   themes: [
@@ -168,7 +168,7 @@ interface ReactShikiOptions {
    * paints on its first render without highlighting again. Pass a `Map` you
    * own, shared by every highlighter that should reuse results, and
    * `clear()` it when the content it holds goes away. Output is stored on
-   * unmount, so partial code from streaming never lands in it.
+   * unmount. Custom transformers and decoration callbacks bypass the cache.
    *
    * @example
    * const cache = new Map();
@@ -210,20 +210,6 @@ interface HighlighterOptions
     >,
     Omit<CodeToHastOptions, 'lang' | 'theme' | 'themes'>,
     Pick<BundledHighlighterOptions<string, string>, 'langAlias'> {}
-
-/**
- * State for the throttling logic
- */
-interface TimeoutState {
-  /**
-   * Id of the timeout that is currently scheduled
-   */
-  timeoutId: NodeJS.Timeout | undefined;
-  /**
-   * Next time when the timeout can be scheduled
-   */
-  nextAllowedTime: number;
-}
 
 /**
  * Supported output formats and their corresponding result shapes.
@@ -291,7 +277,6 @@ export type {
   Themes,
   Element,
   EngineName,
-  TimeoutState,
   HighlighterOptions,
   HighlighterOptionsFor,
   HighlightCache,

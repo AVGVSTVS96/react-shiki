@@ -63,7 +63,7 @@ describe('JavaScript engine', () => {
 
     await waitFor(() => {
       expect(container.textContent).toContain('const c = 3;');
-      expect(container.querySelector('pre')).not.toBeNull();
+      expect(container.querySelector('pre.github-dark')).not.toBeNull();
     });
   });
 });
