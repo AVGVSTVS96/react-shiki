@@ -215,6 +215,20 @@ export const useHighlight = <F extends OutputFormat = 'react'>(
     highlighter: HighlighterCore;
   }>();
 
+  // With `delay`, transformers are held until the next throttled highlight.
+  // Refreshing them there picks up new closures without letting inline ones,
+  // which change on every render, bypass the throttle or re-trigger it.
+  const held = useRef({ loaded, callbacks });
+
+  const activeCallbacks =
+    stableOpts.delay && held.current.loaded === loaded
+      ? held.current.callbacks
+      : callbacks;
+
+  useEffect(() => {
+    held.current = { loaded, callbacks: activeCallbacks };
+  }, [loaded, activeCallbacks]);
+
   // Loading and throttling only decide when the request is ready. Inline
   // transformers change on every render and must never restart that work.
   const current = useMemo(() => {
@@ -244,14 +258,14 @@ export const useHighlight = <F extends OutputFormat = 'react'>(
             );
 
       return highlighter
-        ? { result: highlight(highlighter, request, callbacks) }
+        ? { result: highlight(highlighter, request, activeCallbacks) }
         : null;
     } catch (error) {
       return { result: null, error };
     }
   }, [
+    activeCallbacks,
     cache,
-    callbacks,
     code,
     highlighterFactory,
     isHydrated,
@@ -321,7 +335,9 @@ export const useHighlight = <F extends OutputFormat = 'react'>(
   }, [highlighterFactory]);
 
   const pending =
-    isHydrated && Boolean(resolved.languageId) && current === null;
+    isHydrated &&
+    Boolean(resolved.languageId) &&
+    (current === null || activeCallbacks !== callbacks);
 
   useEffect(() => {
     const timeouts = timeoutControl.current;

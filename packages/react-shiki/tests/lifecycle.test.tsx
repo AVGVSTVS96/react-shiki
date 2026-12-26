@@ -180,12 +180,13 @@ const Suspend = ({
   throw pending;
 };
 
-const Inline = ({ label }: { label: string }) => {
+const Inline = ({ label, delay }: { label: string; delay?: number }) => {
   const output = useCoreHighlighter(
     'let a',
     'javascript',
     'github-dark',
     {
+      delay,
       highlighter,
       transformers: [{ preprocess: (code) => label + code }],
     }
@@ -674,6 +675,29 @@ describe('delay', () => {
     await advance(1000);
 
     expect(tokenize).toHaveBeenCalledOnce();
+  });
+
+  it('spaces out inline transformer changes and applies the latest', async () => {
+    const highlightCode = vi.spyOn(highlighter, 'codeToHast');
+    const { rerender } = render(<Inline label="a " delay={100} />);
+    await advance(0);
+    expect(shownCode()).toBe('a let a');
+
+    for (const label of ['b ', 'c ', 'd ']) {
+      rerender(<Inline label={label} delay={100} />);
+      // oxlint-disable-next-line no-await-in-loop -- each change has to land inside the same delay
+      await advance(10);
+    }
+
+    expect(shownCode()).toBe('a let a');
+    expect(highlightCode).toHaveBeenCalledOnce();
+
+    await advance(100);
+    expect(shownCode()).toBe('d let a');
+
+    await advance(1000);
+    expect(highlightCode).toHaveBeenCalledTimes(2);
+    expect(vi.getTimerCount()).toBe(0);
   });
 
   it('drops a waiting highlight on unmount', async () => {
