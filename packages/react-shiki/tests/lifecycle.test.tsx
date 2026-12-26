@@ -836,6 +836,47 @@ describe('delay', () => {
     expect(vi.getTimerCount()).toBe(0);
   });
 
+  it('keeps callback changes throttled after a transformer throws', async () => {
+    const report = vi.spyOn(console, 'error');
+    const error = new Error('invalid update');
+
+    const update = (label: string) => (
+      <Core
+        code="let a"
+        delay={100}
+        highlighter={highlighter}
+        transformers={[
+          {
+            preprocess(source) {
+              if (!label) {
+                throw error;
+              }
+
+              return label + source;
+            },
+          },
+        ]}
+      />
+    );
+
+    const { rerender } = render(update('first '));
+    await advance(0);
+    rerender(update(''));
+    await advance(100);
+
+    rerender(update(''));
+    rerender(update('last '));
+    expect(report).toHaveBeenCalledExactlyOnceWith(
+      '[react-shiki] highlight failed',
+      error
+    );
+    expect(shownCode()).toBe('first let a');
+
+    await advance(100);
+    expect(shownCode()).toBe('last let a');
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
   it('applies the latest inline decoration without restarting the timer', async () => {
     const { rerender } = render(<Decorated label="a" delay={100} />);
     await advance(0);

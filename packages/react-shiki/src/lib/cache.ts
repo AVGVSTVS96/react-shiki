@@ -82,3 +82,29 @@ export const readCache = <F extends OutputFormat>(
 
   return cached === undefined || cached === '' ? null : cached;
 };
+
+export const writeCache = (shown?: {
+  cache?: HighlightCache;
+  cacheKey?: string;
+  result: HighlightResultMap[OutputFormat];
+}): (() => void) | undefined => {
+  const { cache, cacheKey, result } = shown ?? {};
+
+  if (
+    !cache ||
+    !cacheKey ||
+    result == null ||
+    result === '' ||
+    cache.get(cacheKey) !== undefined
+  ) {
+    return undefined;
+  }
+
+  cache.set(cacheKey, result);
+
+  return () => {
+    if (cache instanceof Map && cache.get(cacheKey) === result) {
+      cache.delete(cacheKey);
+    }
+  };
+};
