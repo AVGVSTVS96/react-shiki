@@ -31,6 +31,8 @@ import type { Tokenizer } from './tokenize';
 import { buildShikiOptions } from './options';
 
 interface HighlightRequest<F extends OutputFormat> {
+  factory: HighlighterFactory;
+  customEngine: boolean;
   code: string;
   cacheKey: string | undefined;
   resolved: {
@@ -112,14 +114,43 @@ interface ShownHighlight<F extends OutputFormat> {
   result: HighlightResult<F>;
 }
 
+// Inline engine constructors create another instance on the render
+// triggered by loading. Consume the completed request on that render.
+const useEngineFactory = <F extends OutputFormat>(
+  factory: HighlighterFactory,
+  engine: HighlighterOptionsFor<F>['engine'],
+  loaded: HighlightRequest<F> | undefined,
+  code: string,
+  resolved: HighlightRequest<F>['resolved']
+) => {
+  const committed = useRef(loaded);
+
+  useEffect(() => {
+    committed.current = loaded;
+  }, [loaded]);
+
+  return loaded?.customEngine &&
+    loaded !== committed.current &&
+    typeof engine === 'object' &&
+    loaded.code === code &&
+    loaded.resolved === resolved
+    ? loaded.factory
+    : factory;
+};
+
 export const useHighlight = <F extends OutputFormat = 'react'>(
   code: string,
   lang: Language,
   themeInput: Theme | Themes,
   optionsInput: HighlighterOptionsFor<F> | undefined,
-  highlighterFactory: HighlighterFactory
+  suppliedFactory: HighlighterFactory
 ): HighlightResult<F> => {
-  const { cache, transformers, ...rest } = optionsInput ?? {};
+  const [loaded, setLoaded] = useState<{
+    request: HighlightRequest<F>;
+    highlighter: HighlighterCore;
+  }>();
+
+  const { cache, transformers, engine, ...rest } = optionsInput ?? {};
   const callbacks = useStableValue(transformers);
 
   // This hook owns the line-number/highlight output, so it also owns the
@@ -170,6 +201,14 @@ export const useHighlight = <F extends OutputFormat = 'react'>(
     };
   }, [resources, stableOpts]);
 
+  const highlighterFactory = useEngineFactory(
+    suppliedFactory,
+    engine,
+    loaded?.request,
+    code,
+    resolved
+  );
+
   const hasCache = Boolean(cache) && !callbacks?.length;
   const source = stableOpts.highlighter ?? highlighterFactory;
 
@@ -190,14 +229,25 @@ export const useHighlight = <F extends OutputFormat = 'react'>(
 
   const cacheKey = cacheScope && `${cacheScope}\n${code}`;
 
+  const customEngine = typeof engine === 'object';
+
   const request = useMemo(
     (): HighlightRequest<F> => ({
       code,
       cacheKey,
+      factory: highlighterFactory,
+      customEngine,
       resolved,
       options: stableOpts,
     }),
-    [code, cacheKey, resolved, stableOpts]
+    [
+      code,
+      cacheKey,
+      resolved,
+      stableOpts,
+      highlighterFactory,
+      customEngine,
+    ]
   );
 
   const shown = useRef<ShownHighlight<F>>({
@@ -206,11 +256,6 @@ export const useHighlight = <F extends OutputFormat = 'react'>(
   });
 
   const isHydrated = useHydrated();
-
-  const [loaded, setLoaded] = useState<{
-    request: HighlightRequest<F>;
-    highlighter: HighlighterCore;
-  }>();
 
   // Loading and throttling only decide when the request is ready. Inline
   // transformers change on every render and must never restart that work.
@@ -312,11 +357,6 @@ export const useHighlight = <F extends OutputFormat = 'react'>(
     }
   }, [cache, request, current]);
 
-  const factory = useRef(highlighterFactory);
-  useEffect(() => {
-    factory.current = highlighterFactory;
-  }, [highlighterFactory]);
-
   const pending =
     isHydrated && Boolean(resolved.languageId) && current === null;
 
@@ -330,7 +370,7 @@ export const useHighlight = <F extends OutputFormat = 'react'>(
           request.code,
           request.resolved,
           request.options,
-          factory.current
+          request.factory
         );
 
         if (isCurrent) {

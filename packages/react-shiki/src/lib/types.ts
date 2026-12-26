@@ -271,8 +271,7 @@ type HighlighterOptionsFor<F extends OutputFormat> = Omit<
 
 type HighlighterFactory = (
   langsToLoad: PreloadLanguage[],
-  themesToLoad: Theme[],
-  engine?: Awaitable<RegexEngine>
+  themesToLoad: Theme[]
 ) => Promise<Highlighter | HighlighterCore>;
 
 export type UseShikiHighlighter = <F extends OutputFormat = 'react'>(

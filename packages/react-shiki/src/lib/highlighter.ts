@@ -7,7 +7,6 @@ import type {
   PreloadLanguage,
   Theme,
 } from './types';
-import { resolveEngine } from './engine';
 import {
   getEmbeddedLanguages,
   isDynamicLanguage,
@@ -20,10 +19,7 @@ interface Requirements {
   themesToLoad: Theme[];
 }
 
-type HighlighterSource = Pick<
-  HighlighterOptions,
-  'highlighter' | 'engine'
->;
+type HighlighterSource = Pick<HighlighterOptions, 'highlighter'>;
 
 /**
  * Bundled factories expose their singleton highlighter asynchronously, so we
@@ -55,18 +51,14 @@ const areThemesReady = (
 export const loadHighlighter = async (
   code: string,
   { languageId, langsToLoad, themesToLoad }: Requirements,
-  { highlighter: provided, engine }: HighlighterSource,
+  { highlighter: provided }: HighlighterSource,
   factory: HighlighterFactory
 ): Promise<HighlighterCore> => {
   if (provided) {
     return provided;
   }
 
-  const highlighter = await factory(
-    langsToLoad,
-    themesToLoad,
-    resolveEngine(engine)
-  );
+  const highlighter = await factory(langsToLoad, themesToLoad);
 
   await highlighter.loadLanguage(
     ...getEmbeddedLanguages(code, languageId, highlighter)

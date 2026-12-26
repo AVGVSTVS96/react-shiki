@@ -170,7 +170,7 @@ const highlightedCode = useShikiHighlighter(code, 'typescript', 'github-dark', {
 ```
 
 > [!NOTE]
-> The underlying highlighter is a singleton created on the first highlight, so pass the same engine at every call site; mixed engines resolve to whichever highlighted first. 
+> Each bundle shares a highlighter across blocks using the same engine. You can select Oniguruma for one block while the rest use JavaScript. Each engine loads its own grammars and themes.
 
 To customize engine configuration beyond the named defaults, pass an engine instance. **Create it once at module scope**; this avoids recreating new instances on every render, which would defeat memoization:
 

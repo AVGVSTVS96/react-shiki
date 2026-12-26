@@ -1,4 +1,5 @@
-import { getSingletonHighlighter, bundledLanguages } from 'shiki';
+import { makeSingletonHighlighter } from 'shiki/core';
+import { createHighlighter, bundledLanguages } from 'shiki';
 import { bundledHighlighterFactory } from './factory';
 
 /**
@@ -6,6 +7,6 @@ import { bundledHighlighterFactory } from './factory';
  * theme, largest size, maximum compatibility.
  */
 export const createFullHighlighter = bundledHighlighterFactory(
-  getSingletonHighlighter,
+  () => makeSingletonHighlighter(createHighlighter),
   bundledLanguages
 );

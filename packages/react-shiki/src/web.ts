@@ -62,7 +62,14 @@ export const useShikiHighlighter: UseShikiHighlighter = (
   lang,
   themeInput,
   options = {}
-) => useHighlight(code, lang, themeInput, options, createWebHighlighter);
+) =>
+  useHighlight(
+    code,
+    lang,
+    themeInput,
+    options,
+    createWebHighlighter(options.engine)
+  );
 
 /**
  * ShikiHighlighter component using the web bundle.
