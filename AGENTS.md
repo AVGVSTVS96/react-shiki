@@ -20,7 +20,6 @@ A React component and hook for syntax highlighting with Shiki, published to npm 
 | `apps/playground/` | Vite + MDX demo at react-shiki.vercel.app (Vercel root `apps/playground`) | `react-shiki` (workspace) |
 | `apps/bench/` | Chromium benchmark harness comparing the workspace build against `react-shiki-released` | `react-shiki` (workspace and released) |
 | `tools/oxlint/` | the shared no-comments rule | nothing |
-| `.github/scripts/` | writes a changeset for Renovate PRs | Node only |
 
 ## Rules and what enforces them
 
@@ -39,7 +38,7 @@ A React component and hook for syntax highlighting with Shiki, published to npm 
 ## Judgment
 
 - Library source keeps its JSDoc, which ships in the `.d.mts` as the API docs, and its few comments on why (issue links, CSP, tree-shaking).
-- Releases: merging changesets to main makes `release.yaml` open a "chore: update versions" PR; merging that publishes to npm with provenance (OIDC). Tooling-only changes need no changeset.
+- Releases: merging changesets to main makes `release.yaml` open a "chore: update versions" PR; merging that publishes to npm with provenance (OIDC). Tooling-only changes need no changeset, and Renovate PRs get one only by hand, when users need the new version.
 - pnpm, not bun: CI swaps React versions with `pnpm add` and builds on a Node matrix, and installs are held to pnpm 12's supply-chain policies (package release age and allowed build scripts, set in `pnpm-workspace.yaml`).
 - The playground stays on TypeScript 6: `@mdx-js/typescript-plugin` needs TypeScript 6's JavaScript compiler API (pinned in `renovate.json`).
 - Formatting keeps the repo's Biome-era style (74 columns, single quotes) so open PRs and outside contributors don't fight a reformat.
