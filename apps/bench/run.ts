@@ -67,6 +67,7 @@ const serve = async (variant: Variant) => {
   const url = server.resolvedUrls?.local[0];
 
   if (!url) {
+    await server.close();
     throw new Error(`no preview url for ${variant}`);
   }
 
@@ -189,7 +190,7 @@ const report = (
             'before p95': round(quantile(old, 0.95)),
             after: round(median(now)),
             'after p95': round(quantile(now, 0.95)),
-            'change 95% interval': `${low.toFixed(0)}% to ${high.toFixed(0)}%`,
+            'median difference (95% CI)': `${round(low)} to ${round(high)}`,
           },
         ];
       })
@@ -199,10 +200,12 @@ const report = (
 
 const compare = async (browser: Browser) => {
   const released = await serve(flags.control ? 'workspace' : 'released');
-  const workspace = await serve('workspace');
+  let workspace: Awaited<ReturnType<typeof serve>> | undefined;
   const results: Record<string, Record<Variant, Measured[]>> = {};
 
   try {
+    workspace = await serve('workspace');
+
     for (const journey of flags.journey) {
       const pair: Record<Variant, Measured[]> = {
         released: [],
@@ -252,7 +255,7 @@ const compare = async (browser: Browser) => {
   } finally {
     await Promise.all([
       released.server.close(),
-      workspace.server.close(),
+      workspace?.server.close(),
     ]);
   }
 };

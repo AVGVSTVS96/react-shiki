@@ -27,11 +27,10 @@ export const changeInterval = (before: number[], after: number[]) => {
   const resample = (values: number[]) =>
     values.map(() => values[Math.floor(random() * values.length)] ?? 0);
 
-  const changes = Array.from({ length: resamples }, () => {
-    const base = median(resample(before));
-
-    return base === 0 ? 0 : (median(resample(after)) / base - 1) * 100;
-  });
+  const changes = Array.from(
+    { length: resamples },
+    () => median(resample(after)) - median(resample(before))
+  );
 
   return {
     high: quantile(changes, 0.975),
