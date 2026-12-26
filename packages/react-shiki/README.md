@@ -343,15 +343,16 @@ Commonly used:
 
 The `ShikiHighlighter` component offers minimal built-in styling and customization options out-of-the-box:
 
-| Prop               | Type      | Default | Description                                                |
-| ------------------ | --------- | ------- | ---------------------------------------------------------- |
-| `showLanguage`     | `boolean` | `true`  | Displays language label in top-right corner                |
-| `addDefaultStyles` | `boolean` | `true`  | Adds minimal default styling to the highlighted code block |
-| `as`               | `string`  | `'div'` | Component's Root HTML element                              |
-| `className`        | `string`  | -       | Custom class name for the code block                       |
-| `langClassName`    | `string`  | -       | Class name for styling the language label                  |
-| `style`            | `object`  | -       | Inline style object for the code block                     |
-| `langStyle`        | `object`  | -       | Inline style object for the language label                 |
+| Prop               | Type        | Default    | Description                                                |
+| ------------------ | ----------- | ---------- | ---------------------------------------------------------- |
+| `fallback`         | `ReactNode` | Plain code | Content shown until the first highlight is ready           |
+| `showLanguage`     | `boolean`   | `true`     | Displays language label in top-right corner                |
+| `addDefaultStyles` | `boolean`   | `true`     | Adds minimal default styling to the highlighted code block |
+| `as`               | `string`    | `'div'`    | Component's Root HTML element                              |
+| `className`        | `string`    | -          | Custom class name for the code block                       |
+| `langClassName`    | `string`    | -          | Class name for styling the language label                  |
+| `style`            | `object`    | -          | Inline style object for the code block                     |
+| `langStyle`        | `object`    | -          | Inline style object for the language label                 |
 
 ### Embedded Language Highlighting
 
@@ -793,11 +794,18 @@ const CodeHighlight = ({
 
 ### Rendering Performance
 
-On React 18 and later, blocks with a loaded language and named theme can appear highlighted on the first render. React 16 and 17 wait until the component mounts. When resources are loading, new blocks start empty and existing blocks keep their previous highlight.
+On React 18 and later, blocks with a loaded language and named theme can appear highlighted on the first render. React 16 and 17 wait until the component mounts.
+
+While the first highlight loads, `ShikiHighlighter` shows plain code with the same line numbering and highlighted lines. Server-rendered pages include that code in the initial HTML. Import `react-shiki/css` in your app to apply the default styles before hydration.
+
+Pass `fallback={null}` to leave the code area empty or `fallback={<Skeleton />}` to show a placeholder. The language label stays visible unless you set `showLanguage={false}`. The hook returns `null` until the first highlight is ready.
+
+> [!IMPORTANT]
+> The default fallback displays the original source before transformers run. If a transformer hides content, remove it from the source first or supply a safe fallback.
+
+When you change languages or themes, the previous highlight stays visible while new assets load.
 
 Highlighting large amounts of code is still CPU-bound. When mounting many blocks at once, consider wrapping the update in a React [transition](https://react.dev/reference/react/startTransition) so React can yield between blocks.
-
-Server-rendered blocks stay empty until hydration finishes.
 
 By default, react-shiki builds React elements directly from Shiki tokens. It uses Shiki's full markup pipeline for transformers, decorations, inline output, `mergeWhitespaces: 'never'` and `mergeSameStyleTokens: true`.
 

@@ -274,13 +274,16 @@ const checkCounts = async (browser: Browser) => {
         1
       );
 
+      const limit = 'commits' in budget ? budget.commits : undefined;
+
       const isOver =
         commits === 0 ||
-        commits > budget.commits ||
+        (limit !== undefined && commits > limit) ||
         layoutShift > budget.layoutShift;
 
+      const count = limit === undefined ? commits : `${commits}/${limit}`;
       console.log(
-        `${isOver ? '✗' : '✓'} ${journey}: ${commits} React commits (budget 1..${budget.commits}), ${layoutShift.toFixed(3)} layout shift (budget ${budget.layoutShift})`
+        `${isOver ? '✗' : '✓'} ${journey}: ${count} React commits, ${layoutShift.toFixed(3)}/${budget.layoutShift} layout shift`
       );
 
       if (commits === 0) {

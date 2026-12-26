@@ -8,6 +8,7 @@ import type {
   Themes,
   UseShikiHighlighter,
 } from './types';
+import { renderPlainCode } from './render';
 import { forwardRef } from 'react';
 import { useComponentStyles } from './styles';
 
@@ -50,6 +51,11 @@ export interface ShikiHighlighterProps extends HighlighterOptions {
    * The code to be highlighted
    */
   children: string;
+
+  /** Content shown before the first highlight. Defaults to plain code.
+   * Pass null to leave the code area empty while loading.
+   */
+  fallback?: React.ReactNode;
 
   /**
    * The color theme or themes for syntax highlighting
@@ -125,6 +131,7 @@ export const createShikiHighlighterComponent = (
         langClassName,
         showLanguage = true,
         children: code,
+        fallback,
         as: Element = 'div',
         outputFormat,
         ...options
@@ -150,6 +157,32 @@ export const createShikiHighlighterComponent = (
         }
       );
 
+      const content = (): React.ReactNode => {
+        if (highlightedCode === null) {
+          if (fallback !== undefined) {
+            return fallback;
+          }
+
+          const plain = renderPlainCode(code, options);
+
+          return outputFormat === 'html' ? (
+            <div data-slot="content">{plain}</div>
+          ) : (
+            plain
+          );
+        }
+
+        return typeof highlightedCode === 'string' ? (
+          <div
+            data-slot="content"
+            // oxlint-disable-next-line react/no-danger -- only Shiki's HTML reaches this branch
+            dangerouslySetInnerHTML={{ __html: highlightedCode }}
+          />
+        ) : (
+          highlightedCode
+        );
+      };
+
       return (
         <Element
           ref={ref}
@@ -172,15 +205,7 @@ export const createShikiHighlighterComponent = (
               {displayLanguageId}
             </span>
           ) : null}
-          {typeof highlightedCode === 'string' ? (
-            <div
-              data-slot="content"
-              // oxlint-disable-next-line react/no-danger -- outputFormat 'html' renders shiki's escaped HTML by design
-              dangerouslySetInnerHTML={{ __html: highlightedCode }}
-            />
-          ) : (
-            highlightedCode
-          )}
+          {content()}
         </Element>
       );
     }

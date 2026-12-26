@@ -75,10 +75,30 @@ const markup = () => screen.getByTestId('shiki-container').innerHTML;
 
 const markupAtOnce = (element: ReactNode) => {
   const { container, unmount } = render(element);
+  expect(container.querySelector('pre.github-dark')).toBeInTheDocument();
   const html = container.firstElementChild?.innerHTML;
   unmount();
 
   return html;
+};
+
+const matchesFinalBlock = () => {
+  const actual = screen.getByTestId('shiki-container');
+  expect(actual.querySelector('pre.github-dark')).toBeInTheDocument();
+  const expected = render(block(code));
+
+  return actual.isEqualNode(expected.container.firstElementChild);
+};
+
+const countLines: HighlighterOptions = {
+  transformers: [
+    {
+      name: 'count',
+      pre(node) {
+        node.properties['data-lines'] = this.lines.length;
+      },
+    },
+  ],
 };
 
 describe('growing code', () => {
@@ -92,19 +112,7 @@ describe('growing code', () => {
         startingLineNumber: 10,
       },
     ],
-    [
-      'with a transformer',
-      {
-        transformers: [
-          {
-            name: 'count',
-            pre(node) {
-              node.properties['data-lines'] = this.lines.length;
-            },
-          },
-        ],
-      },
-    ],
+    ['with a transformer', countLines],
     ['as HTML', { outputFormat: 'html' }],
   ])('has the DOM of a block highlighted at once, %s', (_, options) => {
     const expected = updates(7).map((text) =>
@@ -122,6 +130,20 @@ describe('growing code', () => {
     expect(actual).toStrictEqual(expected);
   });
 
+  it('runs transformers on the updated code', () => {
+    const { container, rerender } = render(block('let a', countLines));
+    expect(container.querySelector('pre')).toHaveAttribute(
+      'data-lines',
+      '1'
+    );
+
+    rerender(block('let a\nlet b', countLines));
+    expect(container.querySelector('pre')).toHaveAttribute(
+      'data-lines',
+      '2'
+    );
+  });
+
   it.each([
     ['full', FullBlock],
     ['web', WebBlock],
@@ -130,14 +152,16 @@ describe('growing code', () => {
     const { rerender } = render(<Block {...options}>{'/**'}</Block>);
 
     await waitFor(() => {
-      expect(lines()).toHaveLength(1);
+      expect(
+        document.querySelector('pre.github-dark .line')
+      ).toHaveTextContent('/**');
     });
 
     for (const text of updates(7)) {
       rerender(<Block {...options}>{text}</Block>);
     }
 
-    expect(markup()).toBe(markupAtOnce(block(code)));
+    expect(matchesFinalBlock()).toBe(true);
   });
 
   it('reuses tokens when block attributes or line styles change', () => {
@@ -239,7 +263,7 @@ describe('growing code', () => {
       rerender(<StrictMode>{block(text)}</StrictMode>);
     }
 
-    expect(markup()).toBe(markupAtOnce(block(code)));
+    expect(matchesFinalBlock()).toBe(true);
   });
 });
 
@@ -312,7 +336,7 @@ describe('when growing code changes course', () => {
         (text, index) => text.length < (seen[index - 1] ?? '').length
       )
     ).toBe(true);
-    expect(markup()).toBe(markupAtOnce(block(code)));
+    expect(matchesFinalBlock()).toBe(true);
   });
 });
 
@@ -341,6 +365,6 @@ describe('growing code with delay', () => {
       await vi.advanceTimersByTimeAsync(50);
     });
 
-    expect(markup()).toBe(markupAtOnce(block(code)));
+    expect(matchesFinalBlock()).toBe(true);
   });
 });

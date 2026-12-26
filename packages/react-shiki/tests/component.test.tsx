@@ -1,3 +1,4 @@
+import { renderToString } from 'react-dom/server';
 import { createRef } from 'react';
 import { vi, describe, expect, it } from 'vitest';
 import { render, waitFor } from '@testing-library/react';
@@ -20,6 +21,41 @@ const getLanguageLabel = (container: HTMLElement | null) =>
   container?.querySelector<HTMLElement>('[data-slot="language-label"]');
 
 describe('ShikiHighlighter Component', () => {
+  it('shows plain code when the supplied style is malformed', () => {
+    const html = renderToString(
+      <ShikiHighlighter
+        language="js"
+        theme="github-dark"
+        meta={{ style: 'color-red' }}
+      >
+        {codeSample}
+      </ShikiHighlighter>
+    );
+
+    expect(html).toContain('console.log');
+  });
+
+  it('supports custom and empty loading states', () => {
+    const props = {
+      language: 'javascript',
+      theme: 'github-dark',
+      children: codeSample,
+    };
+
+    const empty = renderToString(
+      <ShikiHighlighter {...props} fallback={null} />
+    );
+
+    const custom = renderToString(
+      <ShikiHighlighter {...props} fallback={<em>Loading</em>} />
+    );
+
+    expect(empty).not.toContain('console.log');
+    expect(empty).toContain('javascript');
+    expect(custom).toContain('<em>Loading</em>');
+    expect(custom).not.toContain('console.log');
+  });
+
   describe('Component-specific Props', () => {
     it('renders with default div element', async () => {
       const { container } = render(
@@ -243,7 +279,9 @@ describe('ShikiHighlighter Component', () => {
         expect(innerDiv).toBeInTheDocument();
         expect(innerDiv?.dataset.slot).toBe('content');
 
-        expect(container.querySelector('pre')).toBeInTheDocument();
+        expect(
+          container.querySelector('pre.github-dark')
+        ).toBeInTheDocument();
         expect(container.querySelector('code')).toBeInTheDocument();
       });
     });
@@ -270,7 +308,7 @@ describe('ShikiHighlighter Component', () => {
 
         const shikiContainer = getContainer(container);
         expect(
-          shikiContainer?.querySelector('pre.shiki')
+          shikiContainer?.querySelector('pre.github-dark')
         ).toBeInTheDocument();
         expect(shikiContainer?.querySelector('code')).toBeInTheDocument();
       });
