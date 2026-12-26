@@ -180,6 +180,20 @@ const Suspend = ({
   throw pending;
 };
 
+const Inline = ({ label }: { label: string }) => {
+  const output = useCoreHighlighter(
+    'let a',
+    'javascript',
+    'github-dark',
+    {
+      highlighter,
+      transformers: [{ preprocess: (code) => label + code }],
+    }
+  );
+
+  return <div data-testid="code">{output}</div>;
+};
+
 describe('when the language and theme are loaded', () => {
   it('highlights on the first render, with nothing rendered before it', async () => {
     const { onRender, outputs } = recordOutputs();
@@ -265,6 +279,13 @@ describe('when the language and theme are loaded', () => {
     rerender(element('b'));
 
     expect(tokenize).toHaveBeenCalledTimes(2);
+  });
+
+  it('applies inline transformers on the first warm render and reflects new closures', () => {
+    const { rerender } = render(<Inline label="first " />);
+    expect(shownCode()).toBe('first let a');
+    rerender(<Inline label="second " />);
+    expect(shownCode()).toBe('second let a');
   });
 
   it('works in StrictMode', () => {
@@ -599,6 +620,11 @@ describe('server rendering', () => {
       const container = document.createElement('div');
       container.innerHTML = renderToString(element);
 
+      const content = container.querySelector('[data-slot="content"]');
+      expect(Boolean(content)).toBe(outputFormat === 'html');
+      expect(container.querySelector('pre')?.style.backgroundColor).toBe(
+        ''
+      );
       expect(container.querySelector('script')).toBeNull();
       expect(container.querySelector('code')?.textContent).toBe(
         code.replaceAll('\r', '')
@@ -622,6 +648,9 @@ describe('server rendering', () => {
       );
 
       expect(mismatches).toStrictEqual([]);
+      expect(container.querySelector('[data-slot="content"]')).toBe(
+        content
+      );
       expect(container.querySelector('.github-dark')).not.toBeNull();
       expect(container.querySelectorAll('.rs-line-number')).toHaveLength(
         3
@@ -840,6 +869,22 @@ describe('cache', () => {
     expect([...cache.keys()]).toStrictEqual([
       expect.stringMatching(/\nlet a$/u),
     ]);
+  });
+
+  it('keeps supplied highlighters apart in a shared cache', async () => {
+    const cache: HighlightCache = new Map();
+    render(block('let a', cache)).unmount();
+
+    const other = await createHighlighter({
+      langs: ['javascript'],
+      themes: [customTheme('github-dark', '#abcdef')],
+    });
+
+    render(<Core code="let a" cache={cache} highlighter={other} />);
+    expect(screen.getByTestId('code').querySelector('pre')).toHaveStyle({
+      backgroundColor: 'rgb(171, 205, 239)',
+    });
+    other.dispose();
   });
 
   it('keeps themes apart', () => {

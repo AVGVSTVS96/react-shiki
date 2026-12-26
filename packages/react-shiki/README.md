@@ -787,13 +787,15 @@ const CodeHighlight = ({
 
 ### Rendering Performance
 
-On React 18 and later, `react-shiki` highlights synchronously during render when the language and theme are already loaded (and neither `delay` nor custom `transformers` are set). New code blocks paint highlighted on their first render without layout shift, and warm updates avoid an extra commit.
+On React 18 and later, blocks with a loaded language and named theme can appear highlighted on the first render. React 16 and 17 wait until the component mounts.
 
 While the first highlight loads, `ShikiHighlighter` shows plain code with the same line numbering and highlighted lines. Server-rendered pages include that code in the initial HTML. Import `react-shiki/css` in your app to apply the default styles before hydration.
 
 Pass `fallback={null}` to keep the code area empty, or `fallback={<Skeleton />}` to show a placeholder. The default fallback displays the original source before any transformers run. The language label stays visible unless you set `showLanguage={false}`. The hook still returns `null` until the first highlight is ready.
 
-When you change languages or themes, the previous highlight stays visible while new assets load. With `delay` or custom `transformers`, highlighting runs in an effect. React 16 and 17 also defer the initial highlight.
+When you change languages or themes, the previous highlight stays visible while new assets load.
+
+Transformers run during rendering. React may retry a render, so keep transformers free of side effects. Use `delay` to throttle highlighting, including the initial render.
 
 Highlighting large amounts of code is still CPU-bound. When mounting many blocks at once, consider wrapping the update in a React [transition](https://react.dev/reference/react/startTransition) so React can yield between blocks.
 
@@ -801,7 +803,7 @@ Default React output is built directly from Shiki tokens (`codeToTokens`), skipp
 
 ### Streaming
 
-Pass the code received so far on every update. When it grows, only the unfinished last line and newly added lines are tokenized and rendered; finished lines keep their tokens, React elements and DOM nodes. There is nothing to enable, and every update matches highlighting the same code from scratch.
+Pass the code received so far on each update. As it grows, react-shiki reuses completed lines and highlights the unfinished tail. No streaming flag is needed.
 
 ```tsx
 <ShikiHighlighter language="tsx" theme="github-dark">
@@ -812,7 +814,7 @@ Pass the code received so far on every update. When it grows, only the unfinishe
 - Applies to React and token output. With `outputFormat: 'tokens'`, finished lines keep the same array between updates, so custom renderers can memoize by line; treat the tokens as read-only.
 - HTML output and options that need the HAST pipeline (see [Rendering Performance](#rendering-performance)) highlight the full code on every update.
 - ANSI output, and themes without a unique `name`, are also tokenized in full.
-- Editing or replacing finished lines, or changing the language, theme or options, highlights the full code once.
+- Editing earlier lines or changing the language or theme restarts highlighting. Changing line numbers or highlighted lines reuses the existing tokens.
 - The unfinished line is tokenized again on every update, so a very long single line (e.g. minified code) gains little.
 
 ### Throttling Real-time Highlighting
@@ -844,7 +846,7 @@ const cache = new Map();
 ```
 
 - A block's output is stored when it unmounts, so the partial code of a streaming block is never cached.
-- Entries are keyed by code, language, theme and options, so blocks with different settings can share one cache. Transformers are told apart by `name`, so give blocks with different transformers of the same name their own cache.
+- Entries are scoped to the highlighter, code, language, theme and options. Blocks with custom transformers bypass the cache because callbacks can depend on values outside the block.
 - The cache is yours: keep one per app or per conversation and `clear()` it when that content goes away.
 
 ---

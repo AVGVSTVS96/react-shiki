@@ -159,9 +159,17 @@ export const createShikiHighlighterComponent = (
 
       const content = (): React.ReactNode => {
         if (highlightedCode === null) {
-          return fallback === undefined
-            ? renderPlainCode(code, options)
-            : fallback;
+          if (fallback !== undefined) {
+            return fallback;
+          }
+
+          const plain = renderPlainCode(code, options);
+
+          return outputFormat === 'html' ? (
+            <div data-slot="content">{plain}</div>
+          ) : (
+            plain
+          );
         }
 
         return typeof highlightedCode === 'string' ? (
