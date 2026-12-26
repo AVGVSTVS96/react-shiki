@@ -579,24 +579,29 @@ For example, add a class to change the color and width of the line numbers.
 
 ### Integration with react-markdown
 
-Define the renderers outside your component so a streaming message can reuse its code blocks. Let `ShikiHighlighter` supply the `<pre>` and remove only the final newline Markdown adds. This preserves indentation.
+Use `rehypeInlineCodeProperty` when streaming Markdown. It checks whether a `<code>` element is inside a `<pre>`, so an empty fenced block stays a block while the first line arrives.
+
+Define the renderers outside your component so React can reuse them. Let `ShikiHighlighter` supply the `<pre>` and remove only the final newline Markdown adds. This preserves indentation.
 
 ```tsx
 import type { ReactNode } from 'react';
 import Markdown from 'react-markdown';
 import type { Components } from 'react-markdown';
-import { isInlineCode, ShikiHighlighter } from 'react-shiki';
+import { rehypeInlineCodeProperty, ShikiHighlighter } from 'react-shiki';
+import type { Element } from 'react-shiki';
+
+const codeText = (node: Element) =>
+  node.children
+    .map((child) => (child.type === 'text' ? child.value : ''))
+    .join('')
+    .replace(/\n$/u, '');
 
 const components: Components = {
   pre: ({ children }): ReactNode => children,
   code({ node, className, children }) {
-    if (!node || isInlineCode(node)) {
+    if (!node || node.properties.inline === true) {
       return <code className={className}>{children}</code>;
     }
-
-    const code = node.children
-      .map((child) => (child.type === 'text' ? child.value : ''))
-      .join('');
 
     const match = className?.match(/(?:^|\s)language-(?<name>\S+)/u);
 
@@ -605,33 +610,29 @@ const components: Components = {
         language={match?.groups?.name}
         theme="github-dark"
       >
-        {code.replace(/\n$/u, '')}
+        {codeText(node)}
       </ShikiHighlighter>
     );
   },
 };
 
 export function Message({ text }: { text: string }) {
-  return <Markdown components={components}>{text}</Markdown>;
+  return (
+    <Markdown
+      components={components}
+      rehypePlugins={[rehypeInlineCodeProperty]}
+    >
+      {text}
+    </Markdown>
+  );
 }
 ```
 
 ### Handling Inline Code
 
-The example uses `isInlineCode(node)` to check for a line break. With ordinary Markdown, inline code has none and fenced blocks end in a newline.
+For complete messages, `isInlineCode(node)` is a simpler option. It checks for a line break in the text. Nonempty fenced blocks end in a newline, but empty fences have none, so the helper treats them as inline.
 
-If another plugin changes line breaks, use `rehypeInlineCodeProperty`. It marks code outside a `<pre>` as inline.
-
-Import `rehypeInlineCodeProperty` from `react-shiki`, replace `isInlineCode(node)` above with `node.properties.inline`, and register the plugin on `Markdown`.
-
-```tsx
-<Markdown
-  components={components}
-  rehypePlugins={[rehypeInlineCodeProperty]}
->
-  {text}
-</Markdown>
-```
+To use the helper, import `isInlineCode` in place of `rehypeInlineCodeProperty`, omit `rehypePlugins` and replace `node.properties.inline === true` with `isInlineCode(node)`.
 
 ## Performance
 
