@@ -1,79 +1,24 @@
 import { Fragment, jsx, jsxs } from 'react/jsx-runtime';
-import type { ReactElement } from 'react';
+import { isValidElement } from 'react';
+import type { ReactElement, ReactNode } from 'react';
 import type { Root } from 'hast';
 import * as fc from 'fast-check';
 import { toJsxRuntime } from 'hast-util-to-jsx-runtime';
-import { createCssVariablesTheme, createHighlighter } from 'shiki';
+import { createHighlighter } from 'shiki';
 import type { HighlighterCore, ShikiTransformer } from 'shiki';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { resolveTheme } from '../src/lib/theme';
 import { buildShikiOptions } from '../src/lib/options';
 import { canRenderTokens, renderReact } from '../src/lib/render';
+import { createTokenizer } from '../src/lib/tokenize';
 import type { HighlighterOptions, Theme, Themes } from '../src/lib/types';
-
-const samples = {
-  tsx: `/** Adds. */\nexport const add = <T,>(a: T, b?: number) => {\n\n\treturn <p className="x">{\`\${a} – \${b}\`}</p>;  \n};\n`,
-  python: `@dataclass\nclass A:\n    """Doc\n    string"""\n    async def f(self, x: int = 1) -> str:\n        return f"{x!r:>10}"  # note`,
-  markdown: `# Title\n\n**bold** _it_ ~~gone~~ [link](https://shiki.style)\n\n\`\`\`tsx\nconst a = 1;\n\`\`\`\n`,
-  css: `:root { --a: #fff }\n.b:hover > a::after { content: "\\201C"; color: var(--a) }`,
-  bash: `git commit -am "x" && echo $HOME | grep -v '^#' # done`,
-  diff: `- old line\n+ new line\n context`,
-  text: `plain  text\n\tonly`,
-};
-
-const edgeCases = {
-  empty: '',
-  'one blank line': '\n',
-  'only blank lines': '\n\n\n',
-  'only whitespace': '  \n\t\n \u00A0 ',
-  'windows line endings': 'const a = 1;\r\n\r\nconst b = 2;\r\n',
-  'astral characters': 'const 名 = "👩‍👩‍👧 𝒳";',
-  markup: 'const html = "<b>&amp;</b>";',
-};
-
-const themeInputs = {
-  single: 'github-dark',
-  'italic, bold and underlined': 'dracula',
-  'light and dark': { light: 'github-light', dark: 'github-dark' },
-  'three, with font styles': {
-    light: 'vitesse-light',
-    dark: 'dracula',
-    dim: 'night-owl',
-  },
-  'css variables': createCssVariablesTheme(),
-} satisfies Record<string, Theme | Themes>;
-
-const optionSets = {
-  defaults: {},
-  'whitespace kept apart': { mergeWhitespaces: false },
-  'whitespace always split': { mergeWhitespaces: 'never' },
-  'same styles merged': { mergeSameStyleTokens: true },
-  'inline structure': { structure: 'inline' },
-  'no default color': { defaultColor: false },
-  'light-dark()': { defaultColor: 'light-dark()' },
-  'dark by default, custom prefix': {
-    defaultColor: 'dark',
-    cssVariablePrefix: '--code-',
-  },
-  'no root style': { rootStyle: false },
-  'own root style': {
-    rootStyle: 'color: red; --x: 1; font-weight: bold',
-  },
-  'no tabindex': { tabindex: false },
-  'own tabindex': { tabindex: -1 },
-  meta: { meta: { 'data-file': 'a.ts', title: 'A', __raw: 'x', _b: 1 } },
-  'replaced colors': {
-    colorReplacements: { '#e1e4e8': 'var(--fg)', '#f97583': 'tomato' },
-  },
-  'long lines left plain': { tokenizeMaxLineLength: 20 },
-  'line numbers': { showLineNumbers: true },
-  'line numbers from 10, two highlighted': {
-    showLineNumbers: true,
-    startingLineNumber: 10,
-    highlightLineNumbers: [11, 12, 900],
-  },
-  'highlighted lines only': { highlightLineNumbers: [1] },
-} satisfies Record<string, HighlighterOptions>;
+import {
+  edgeCases,
+  optionSets,
+  samples,
+  supports,
+  themeInputs,
+} from './samples';
 
 const marker: ShikiTransformer = {
   name: 'marker',
@@ -110,15 +55,24 @@ const renderBothWays = (
   );
 
   return {
-    actual: renderReact(highlighter, code, shikiOptions, options),
+    actual: renderReact(highlighter, code, shikiOptions, options, {
+      tokenize: createTokenizer(),
+      lineElements: new WeakMap(),
+    }),
     fromHast: hastToReact(highlighter.codeToHast(code, shikiOptions)),
   };
 };
 
-const supports = (theme: string, options: HighlighterOptions) =>
-  options.defaultColor === undefined ||
-  theme === 'light and dark' ||
-  theme === 'three, with font styles';
+const childrenOf = (node: ReactNode): ReactNode[] =>
+  isValidElement<{ children?: ReactNode[] | ReactNode }>(node)
+    ? [node.props.children].flat()
+    : [];
+
+const linesOf = (root: ReactElement) =>
+  childrenOf(root)
+    .flatMap(childrenOf)
+    .flatMap(childrenOf)
+    .filter((child) => isValidElement(child));
 
 describe('rendering from tokens matches rendering from Shiki’s HAST', () => {
   describe.each(Object.entries(themeInputs))(
@@ -274,5 +228,29 @@ describe(canRenderTokens, () => {
     ],
   ])('renders %s from tokens', (_, options) => {
     expect(canRenderTokens(options)).toBe(true);
+  });
+});
+
+describe('growing code', () => {
+  it('reuses the elements of finished lines, so React skips them', () => {
+    const shikiOptions = buildShikiOptions(
+      'tsx',
+      resolveTheme('github-dark'),
+      {}
+    );
+
+    const reuse = {
+      tokenize: createTokenizer(),
+      lineElements: new WeakMap(),
+    };
+
+    const [, before, after] = ['a', 'a\nb', 'a\nbc\nd'].map((code) =>
+      linesOf(renderReact(highlighter, code, shikiOptions, {}, reuse))
+    );
+
+    expect(before).toHaveLength(2);
+    expect(after).toHaveLength(3);
+    expect(after?.[0]).toBe(before?.[0]);
+    expect(after?.[1]).not.toBe(before?.[1]);
   });
 });

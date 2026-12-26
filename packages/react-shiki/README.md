@@ -37,6 +37,7 @@ A performant client-side syntax highlighting component and hook for React, built
     - [Handling Inline Code](#handling-inline-code)
   - [Performance](#performance)
     - [Rendering Performance](#rendering-performance)
+    - [Streaming](#streaming)
     - [Throttling Real-time Highlighting](#throttling-real-time-highlighting)
     - [Caching Across Remounts](#caching-across-remounts)
 <!--toc:end-->
@@ -49,7 +50,7 @@ A performant client-side syntax highlighting component and hook for React, built
 - 🖌️ Full support for custom TextMate themes and languages, passed as objects or dynamic imports
 - 🧬 Automatic highlighting of embedded languages (e.g. TypeScript fenced inside Markdown) via Shiki's `guessEmbeddedLanguages`
 - 🔧 Supports passing custom Shiki transformers to the highlighter, in addition to all other options supported by `codeToHast`
-- 🚰 Performant highlighting of streamed code, with optional throttling
+- 🚰 Incremental highlighting of streamed code, with optional throttling
 - 📚 Includes minimal default styles for code blocks
 - 🚀 Shiki dynamically imports only the languages and themes used on a page for optimal performance
 - 🖥️ `ShikiHighlighter` component displays a language label for each code block
@@ -799,6 +800,22 @@ Highlighting large amounts of code is still CPU-bound. When mounting many blocks
 Server-rendered blocks stay empty until hydration finishes.
 
 By default, react-shiki builds React elements directly from Shiki tokens. It uses Shiki's full markup pipeline for transformers, decorations, inline output, `mergeWhitespaces: 'never'` and `mergeSameStyleTokens: true`.
+
+### Streaming
+
+Pass the full text received so far on each update. As more code arrives, react-shiki reuses completed lines and resumes highlighting at the unfinished line.
+
+```tsx
+<ShikiHighlighter language="tsx" theme="github-dark">
+  {partialCode}
+</ShikiHighlighter>
+```
+
+React output reuses elements for completed lines. With `outputFormat: 'tokens'`, each completed line keeps its token array, so a custom renderer can memoize by line. Treat those arrays as read-only.
+
+Editing an earlier line or changing the language or theme restarts highlighting. Changing line numbers, highlighted lines or block attributes reuses the tokens. A long single line still needs to be highlighted on every update.
+
+HTML output and React options that require [Shiki's full markup pipeline](#rendering-performance) process the whole block. ANSI and themes without unique names also use full highlighting.
 
 ### Throttling Real-time Highlighting
 

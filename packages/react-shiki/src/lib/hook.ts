@@ -9,7 +9,6 @@ import type {
   HighlightResultMap,
   Language,
   OutputFormat,
-  PreloadLanguage,
   Theme,
   Themes,
 } from './types';
@@ -20,7 +19,9 @@ import { useFeatureStyles } from './styles';
 import { findLoadedHighlighter, loadHighlighter } from './highlighter';
 import { resolveLanguage, resolveLoadedLanguage } from './language';
 import { renderReact } from './render';
+import type { LineElements } from './render';
 import { resolveTheme } from './theme';
+import { createTokenizer } from './tokenize';
 import { buildShikiOptions } from './options';
 
 type RenderOptions = Pick<
@@ -28,15 +29,64 @@ type RenderOptions = Pick<
   'transformers' | 'decorations'
 >;
 
+const useHighlightResources = (
+  lang: Language,
+  themeInput: Theme | Themes,
+  options: HighlighterOptionsFor<OutputFormat>
+) => {
+  const {
+    showLineNumbers,
+    startingLineNumber,
+    highlightLineNumbers,
+    delay,
+    meta,
+    rootStyle,
+    tabindex,
+    ...tokenOptions
+  } = options;
+
+  const inputs = useStableValue({
+    lang,
+    themeInput,
+    ...tokenOptions,
+  });
+
+  // Presentation changes can reuse tokens. After an interrupted render the
+  // tokenizer checks the grammar, themes and source prefix before resuming.
+  const resources = useMemo(
+    () => ({
+      ...resolveLanguage(
+        inputs.lang,
+        // oxlint-disable-next-line typescript/no-deprecated -- the hook still honors its own deprecated prop
+        inputs.customLanguages,
+        inputs.langAlias,
+        inputs.preloadLanguages
+      ),
+      theme: resolveTheme(inputs.themeInput),
+      tokenize: createTokenizer(),
+    }),
+    [inputs]
+  );
+
+  return useMemo(() => {
+    const { languageId, langsToLoad, theme, tokenize } = resources;
+    const lineElements: LineElements = new WeakMap();
+
+    return {
+      languageId,
+      langsToLoad,
+      themesToLoad: theme.themesToLoad,
+      shikiOptions: buildShikiOptions(languageId, theme, options),
+      tokenize,
+      lineElements,
+    };
+  }, [resources, options]);
+};
+
 interface HighlightRequest<F extends OutputFormat> {
   code: string;
   cacheKey: string | undefined;
-  resolved: {
-    languageId: string;
-    langsToLoad: PreloadLanguage[];
-    themesToLoad: Theme[];
-    shikiOptions: CodeToHastOptions;
-  };
+  resolved: ReturnType<typeof useHighlightResources>;
   options: HighlighterOptionsFor<F>;
 }
 
@@ -62,13 +112,15 @@ const highlight = <F extends OutputFormat>(
 
   const outputs = {
     react: () =>
-      renderReact(highlighter, code, shikiOptions, {
-        ...options,
-        transformers,
-        decorations,
-      }),
+      renderReact(
+        highlighter,
+        code,
+        shikiOptions,
+        { ...options, transformers, decorations },
+        resolved
+      ),
     html: () => highlighter.codeToHtml(code, shikiOptions),
-    tokens: () => highlighter.codeToTokens(code, shikiOptions),
+    tokens: () => resolved.tokenize(highlighter, code, shikiOptions),
   } satisfies { [K in OutputFormat]: () => HighlightResultMap[K] };
 
   // Untyped callers can supply an unknown format. Fall back to React.
@@ -174,36 +226,12 @@ export const useHighlight = <F extends OutputFormat = 'react'>(
 
   const callbacks = useStableValue({ transformers, decorations });
 
-  // This hook owns the line-number/highlight output, so it also owns the
-  // corresponding styles. The primitive boolean limits effect reruns.
   useFeatureStyles(
     Boolean(rest.showLineNumbers || rest.highlightLineNumbers?.length)
   );
 
-  const stableLang = useStableValue(lang);
-  const stableTheme = useStableValue(themeInput);
   const stableOpts = useStableValue(rest);
-
-  const resolved = useMemo(() => {
-    const { languageId, langsToLoad } = resolveLanguage(
-      stableLang,
-      // oxlint-disable-next-line typescript/no-deprecated -- the hook still honors its own deprecated prop
-      stableOpts.customLanguages,
-      stableOpts.langAlias,
-      stableOpts.preloadLanguages
-    );
-
-    const theme = resolveTheme(stableTheme);
-
-    const shikiOptions = buildShikiOptions(languageId, theme, stableOpts);
-
-    return {
-      languageId,
-      langsToLoad,
-      themesToLoad: theme.themesToLoad,
-      shikiOptions,
-    };
-  }, [stableLang, stableTheme, stableOpts]);
+  const resolved = useHighlightResources(lang, themeInput, stableOpts);
 
   const source = stableOpts.highlighter ?? highlighterFactory;
   const hasCache = Boolean(cache);
