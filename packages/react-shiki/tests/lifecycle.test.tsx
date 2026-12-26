@@ -10,6 +10,7 @@ import {
   waitFor,
 } from '@testing-library/react';
 import { createHighlighter } from 'shiki';
+import { createJavaScriptRegexEngine } from 'shiki/engine/javascript';
 import { ShikiError } from 'shiki/core';
 import type {
   Highlighter,
@@ -193,6 +194,20 @@ const Inline = ({ label, delay }: { label: string; delay?: number }) => {
   );
 
   return <div data-testid="code">{output}</div>;
+};
+
+const InlineEngine = () => {
+  const result = useShikiHighlighter(
+    'let a',
+    'javascript',
+    'github-dark',
+    {
+      delay: 100,
+      engine: createJavaScriptRegexEngine(),
+    }
+  );
+
+  return <div data-testid="code">{result}</div>;
 };
 
 const Decorated = ({
@@ -847,6 +862,14 @@ describe('delay', () => {
     expect(screen.getByText('let')).toHaveAttribute('data-label', 'a');
     await advance(50);
     expect(screen.getByText('let')).toHaveAttribute('data-label', 'c');
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('settles when a hook creates an engine on every render', async () => {
+    render(<InlineEngine />);
+    await advance(0);
+    await advance(100);
+    expect(shownCode()).toBe('let a');
     expect(vi.getTimerCount()).toBe(0);
   });
 

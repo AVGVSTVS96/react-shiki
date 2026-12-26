@@ -39,6 +39,16 @@ const { values: flags } = parseArgs({
   },
 });
 
+if (!['default', 'javascript', 'oniguruma'].includes(flags.engine)) {
+  throw new Error('Expected --engine default, javascript or oniguruma');
+}
+
+console.log(
+  flags.engine === 'default'
+    ? 'Using each build’s default engine'
+    : `Using the ${flags.engine} engine`
+);
+
 interface Measured extends Sample {
   busyMs: number;
 }

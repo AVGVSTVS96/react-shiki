@@ -48,6 +48,15 @@ const selections = new WeakMap<
   }
 >();
 
+const isDevelopment = () => {
+  // Bundlers replace this expression directly. Browser ESM may have no process.
+  try {
+    return process.env.NODE_ENV !== 'production';
+  } catch {
+    return false;
+  }
+};
+
 export const warnEngineConflict = (
   factory: HighlighterFactory,
   { highlighter, engine }: HighlighterSource
@@ -58,7 +67,12 @@ export const warnEngineConflict = (
 
   const selected = selections.get(factory);
 
-  if (selected && !selected.warned && selected.engine !== engine) {
+  if (
+    selected &&
+    !selected.warned &&
+    selected.engine !== engine &&
+    isDevelopment()
+  ) {
     selected.warned = true;
     console.warn(
       '[react-shiki] This bundle shares the first engine it loads. The conflicting engine prop was ignored. Pass a custom highlighter to use a different engine.'

@@ -8,7 +8,7 @@ A React component and hook for syntax highlighting with Shiki, published to npm 
 - `pnpm fix`: oxlint's fixes, then oxfmt.
 - `pnpm package:dev` / `pnpm playground:dev`: watch-build the package / run the playground.
 - `pnpm --filter react-shiki check:package`: checks the built `dist` (plain Node ESM import, no CSS import in JS, hook-only bundles drop the component and its CSS).
-- `pnpm bench`: compares the workspace build against the published `react-shiki` release in Chromium across seven user journeys (`--journey`, `--runs`, `--slowdown`, `--engine`, `--control`). Requires Playwright Chromium.
+- `pnpm bench`: compares the workspace build and the published release across seven journeys in Playwright Chromium. Each uses its own default engine. Use `--engine oniguruma` to compare rendering with the same engine. Other options include `--journey`, `--runs`, `--slowdown` and `--control`.
 - `pnpm bench:counts`: checks React commit counts and layout shift against `apps/bench/budgets.json`. Runs in CI.
 - `pnpm changeset`: records a release note for a change to the published package.
 

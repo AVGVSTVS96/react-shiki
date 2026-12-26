@@ -114,6 +114,7 @@ interface ShownHighlight<F extends OutputFormat> {
 const useLoadHighlighter = <F extends OutputFormat>(
   request: HighlightRequest<F> | null,
   highlighterFactory: HighlighterFactory,
+  engine: HighlighterOptionsFor<F>['engine'],
   onLoad: (ready: LoadedHighlight<F>) => void
 ) => {
   const nextAllowed = useRef(0);
@@ -137,7 +138,7 @@ const useLoadHighlighter = <F extends OutputFormat>(
         const highlighter = await loadHighlighter(
           code,
           resolved,
-          options,
+          { highlighter: options.highlighter, engine },
           factory.current
         );
 
@@ -167,7 +168,7 @@ const useLoadHighlighter = <F extends OutputFormat>(
       active = false;
       clearTimeout(timer);
     };
-  }, [request, onLoad]);
+  }, [request, engine, onLoad]);
 };
 
 export const useHighlight = <F extends OutputFormat = 'react'>(
@@ -177,7 +178,7 @@ export const useHighlight = <F extends OutputFormat = 'react'>(
   optionsInput: HighlighterOptionsFor<F> | undefined,
   highlighterFactory: HighlighterFactory
 ): HighlightResult<F> => {
-  const { cache, transformers, decorations, ...rest } =
+  const { cache, transformers, decorations, engine, ...rest } =
     optionsInput ?? {};
 
   const callbacks = useStableValue({ transformers, decorations });
@@ -310,6 +311,7 @@ export const useHighlight = <F extends OutputFormat = 'react'>(
   useLoadHighlighter(
     pending ? request : null,
     highlighterFactory,
+    engine,
     setLoaded
   );
 
@@ -353,14 +355,10 @@ export const useHighlight = <F extends OutputFormat = 'react'>(
     if (current && 'error' in current) {
       console.error('[react-shiki] highlight failed', current.error);
     } else if (current) {
-      if (
-        typeof process === 'undefined'
-          ? import.meta.env?.DEV === true
-          : process.env.NODE_ENV !== 'production'
-      ) {
-        warnEngineConflict(highlighterFactory, request.options);
-      }
-
+      warnEngineConflict(highlighterFactory, {
+        highlighter: stableOpts.highlighter,
+        engine,
+      });
       shown.current = { cache, ...current, format, callbacks, loaded };
     }
   }, [
@@ -370,7 +368,8 @@ export const useHighlight = <F extends OutputFormat = 'react'>(
     callbacks,
     loaded,
     highlighterFactory,
-    request.options,
+    stableOpts.highlighter,
+    engine,
   ]);
 
   const previous = shown.current;
