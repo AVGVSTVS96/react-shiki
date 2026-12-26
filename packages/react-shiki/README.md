@@ -58,6 +58,8 @@ A performant client-side syntax highlighting component and hook for React, built
 
 ## Installation
 
+Version 0.12 requires React and React DOM 18 or later. If you used `customLanguages`, rename it to `preloadLanguages`. If you used both, combine their entries in one array with custom registrations first.
+
 ```bash
 npm i react-shiki
 ```
@@ -309,7 +311,6 @@ The core inputs, positional arguments on the hook, props/children on the compone
 | `highlighter`       | `Highlighter \| HighlighterCore` | -  | Custom highlighter instance, required for the core bundle                     |
 | `outputFormat`      | `string`           | `'react'`       | Output format: 'react' for React nodes, 'html' for HTML string, or 'tokens' for Shiki tokens (hook only, experimental) |
 | `preloadLanguages`  | `array`            | `[]`            | Preload bundled language IDs, custom grammar objects, or dynamic grammar imports |
-| `customLanguages`   | `array`            | `[]`            | **Deprecated**: use `preloadLanguages` instead. |
 | `showLineNumbers`   | `boolean`          | `false`         | Display line numbers alongside code                                           |
 | `startingLineNumber` | `number`           | `1`             | Starting line number when line numbers are enabled                           |
 | `highlightLineNumbers` | `number[]`     | -               | Displayed line numbers to highlight                                           |
@@ -785,7 +786,7 @@ const CodeHighlight = ({
 
 ### Rendering Performance
 
-On React 18 and later, blocks with a loaded language and named theme can appear highlighted on the first render. React 16 and 17 wait until the component mounts.
+Blocks with a loaded language and named theme can appear highlighted on the first render.
 
 While the first highlight loads, `ShikiHighlighter` shows plain code with the same line numbering and highlighted lines. Server-rendered pages include that code in the initial HTML. Import `react-shiki/css` in your app to apply the default styles before hydration.
 

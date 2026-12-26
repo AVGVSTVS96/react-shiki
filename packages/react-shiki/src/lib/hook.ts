@@ -177,10 +177,8 @@ export const useHighlight = <F extends OutputFormat = 'react'>(
     () => ({
       ...resolveLanguage(
         stableLang,
-        // oxlint-disable-next-line typescript/no-deprecated -- the hook still honors its own deprecated prop
-        inputs.customLanguages,
-        inputs.langAlias,
-        inputs.preloadLanguages
+        inputs.preloadLanguages,
+        inputs.langAlias
       ),
       theme: resolveTheme(stableTheme),
       tokenize: createTokenizer(),

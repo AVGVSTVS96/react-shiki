@@ -1,4 +1,4 @@
-import { describe, expectTypeOf, it } from 'vitest';
+import { describe, expectTypeOf, it, test } from 'vitest';
 import type { ComponentProps, ReactElement } from 'react';
 
 import { useShikiHighlighter } from '../src/index';
@@ -9,6 +9,16 @@ import type {
 } from '../src/index';
 
 const code = 'const x = 1;';
+
+test('accepts preloadLanguages and excludes the removed customLanguages option', () => {
+  expectTypeOf<HighlighterOptions>().toHaveProperty('preloadLanguages');
+  expectTypeOf<HighlighterOptions>().not.toHaveProperty(
+    'customLanguages'
+  );
+  expectTypeOf<
+    ComponentProps<typeof ShikiHighlighter>
+  >().not.toHaveProperty('customLanguages');
+});
 
 describe('useShikiHighlighter return type (tokens enters only through the hook generic, never HighlighterOptions)', () => {
   it('defaults to ReactElement', () => {

@@ -92,11 +92,9 @@ interface LanguageResult {
  */
 export const resolveLanguage = (
   lang: Language,
-  customLanguages?: LanguageRegistration | LanguageRegistration[],
-  langAliases?: Record<string, string>,
-  preloadLanguages?: PreloadLanguage | PreloadLanguage[]
+  preloadLanguages?: PreloadLanguage | PreloadLanguage[],
+  langAliases?: Record<string, string>
 ): LanguageResult => {
-  const customLangs = toArray(customLanguages);
   const preloadLangs = toArray(preloadLanguages);
 
   const result = (
@@ -104,11 +102,7 @@ export const resolveLanguage = (
     primary?: Language
   ): LanguageResult => ({
     languageId,
-    langsToLoad: dedupeLanguages([
-      primary,
-      ...preloadLangs,
-      ...customLangs,
-    ]),
+    langsToLoad: dedupeLanguages([primary, ...preloadLangs]),
   });
 
   if (lang == null || (typeof lang === 'string' && !lang.trim())) {
@@ -125,8 +119,7 @@ export const resolveLanguage = (
   const matches = (str: string | undefined): boolean =>
     str?.toLowerCase() === query;
 
-  // Custom registrations (from both customLanguages and preloadLanguages)
-  const customMatch = [...customLangs, ...preloadLangs]
+  const customMatch = preloadLangs
     .filter(isRegistration)
     .find((candidate) => registrationMatches(candidate, matches));
 

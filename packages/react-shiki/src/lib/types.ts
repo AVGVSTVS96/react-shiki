@@ -100,14 +100,7 @@ interface ReactShikiOptions {
   engine?: EngineName | Awaitable<RegexEngine>;
 
   /**
-   * Custom textmate grammars to be preloaded for highlighting.
-   * @deprecated Use preloadLanguages instead.
-   */
-  customLanguages?: LanguageRegistration | LanguageRegistration[];
-
-  /**
    * Preload custom grammars or bundled languages.
-   * Supports custom textmate grammars, replaces deprecated `customLanguages`
    *
    * Full/web bundles also accept dynamic grammar imports, keeping custom
    * grammars out of the main bundle. Define them at module scope, preferring
