@@ -15,7 +15,7 @@ import type {
 } from './types';
 
 import { useHydrated, useStableValue } from './utils';
-import { cacheScope, readCache } from './cache';
+import { cacheScope, readCache, writeCache } from './cache';
 import { useFeatureStyles } from './styles';
 import { findLoadedHighlighter, loadHighlighter } from './highlighter';
 import { resolveLanguage, resolveLoadedLanguage } from './language';
@@ -95,8 +95,11 @@ interface ShownHighlight<F extends OutputFormat> {
   cacheKey?: string;
   format: OutputFormat;
   result: HighlightResultMap[F];
-  callbacks: RenderOptions;
+}
+
+interface HighlightAttempt<F extends OutputFormat> {
   loaded?: LoadedHighlight<F>;
+  callbacks: RenderOptions;
 }
 
 /** Only missing resources and explicitly delayed requests need an effect. */
@@ -226,6 +229,7 @@ export const useHighlight = <F extends OutputFormat = 'react'>(
   );
 
   const shown = useRef<ShownHighlight<F> | undefined>(undefined);
+  const lastAttempt = useRef<HighlightAttempt<F> | undefined>(undefined);
   const isHydrated = useHydrated();
   const [loaded, setLoaded] = useState<LoadedHighlight<F>>();
 
@@ -240,9 +244,9 @@ export const useHighlight = <F extends OutputFormat = 'react'>(
       return { result: cached, cacheKey: request.cacheKey };
     }
 
-    // A completed load consumes the latest callbacks. A later change waits
-    // for the next tick, even when only an inline callback has changed.
-    const previous = shown.current;
+    // Even a failed attempt consumes its turn. A new callback waits
+    // for the next tick while the last successful output stays visible.
+    const previous = lastAttempt.current;
 
     if (
       request.options.delay &&
@@ -280,47 +284,30 @@ export const useHighlight = <F extends OutputFormat = 'react'>(
     setLoaded
   );
 
-  const lastWrite = useRef<
-    { cache: HighlightCache; key: string } | undefined
-  >(undefined);
+  const undoWrite = useRef<ReturnType<typeof writeCache>>(undefined);
 
   useEffect(() => {
-    // StrictMode immediately replays mount effects. Undo only our own write.
-    const entry = lastWrite.current;
-
-    if (entry?.cache instanceof Map) {
-      entry.cache.delete(entry.key);
-    }
-
-    lastWrite.current = undefined;
+    // StrictMode replays mount effects. Undo the simulated unmount.
+    undoWrite.current?.();
 
     return () => {
-      const {
-        cache: target,
-        cacheKey: key,
-        result,
-      } = shown.current ?? {};
-
-      if (
-        target &&
-        key &&
-        result != null &&
-        result !== '' &&
-        target.get(key) === undefined
-      ) {
-        target.set(key, result);
-        lastWrite.current = { cache: target, key };
-      }
+      undoWrite.current = writeCache(shown.current);
     };
   }, []);
 
   const format = request.options.outputFormat ?? 'react';
 
   useEffect(() => {
-    if (current && 'error' in current) {
+    if (!current) {
+      return;
+    }
+
+    lastAttempt.current = { loaded, callbacks };
+
+    if ('error' in current) {
       console.error('[react-shiki] highlight failed', current.error);
-    } else if (current) {
-      shown.current = { cache, ...current, format, callbacks, loaded };
+    } else {
+      shown.current = { cache, ...current, format };
     }
   }, [cache, current, format, callbacks, loaded]);
 
