@@ -1,5 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { bundledLanguages as fullLanguages } from 'shiki';
+import {
+  createHighlighter,
+  bundledLanguages as fullLanguages,
+} from 'shiki';
 import { bundledLanguages as webLanguages } from 'shiki/bundle/web';
 import type { LanguageRegistration } from 'shiki';
 import { createJavaScriptRegexEngine } from 'shiki/engine/javascript';
@@ -7,23 +10,25 @@ import { bundledHighlighterFactory } from '../src/bundles/factory';
 import { createFullHighlighter } from '../src/bundles/full';
 import { createWebHighlighter } from '../src/bundles/web';
 import type { PreloadLanguage } from '../src/lib/types';
+import { makeSingletonHighlighter } from 'shiki/core';
+import { loadHighlighter } from '../src/lib/highlighter';
 import { resolveEngine } from '../src/lib/engine';
 import { outOfType } from './out-of-type';
 
-type GetSingletonHighlighter = ReturnType<
-  Parameters<typeof bundledHighlighterFactory>[0]
->;
+type GetSingletonHighlighter = Parameters<
+  typeof bundledHighlighterFactory
+>[0];
 
 const getSingletonHighlighter = vi.fn<GetSingletonHighlighter>();
 const engine = createJavaScriptRegexEngine();
 
 const fullFactory = bundledHighlighterFactory(
-  () => getSingletonHighlighter,
+  getSingletonHighlighter,
   fullLanguages
 );
 
 const webFactory = bundledHighlighterFactory(
-  () => getSingletonHighlighter,
+  getSingletonHighlighter,
   webLanguages
 );
 
@@ -33,7 +38,7 @@ beforeEach(() => {
 
 describe('full bundle factory', () => {
   it('passes bundled languages through as-is', async () => {
-    await fullFactory(engine)(['javascript'], ['github-dark']);
+    await fullFactory(['javascript'], ['github-dark'], engine);
 
     expect(getSingletonHighlighter).toHaveBeenCalledWith({
       langs: ['javascript'],
@@ -43,7 +48,7 @@ describe('full bundle factory', () => {
   });
 
   it('does not pass unsupported string languages to shiki', async () => {
-    await fullFactory(engine)(['not-a-language'], ['github-dark']);
+    await fullFactory(['not-a-language'], ['github-dark'], engine);
 
     expect(getSingletonHighlighter).toHaveBeenCalledWith({
       langs: [],
@@ -60,7 +65,7 @@ describe('full bundle factory', () => {
       repository: {},
     };
 
-    await fullFactory(engine)([customLanguage], ['github-dark']);
+    await fullFactory([customLanguage], ['github-dark'], engine);
 
     expect(getSingletonHighlighter).toHaveBeenCalledWith({
       langs: [customLanguage],
@@ -74,7 +79,7 @@ describe('full bundle factory', () => {
       name: 'broken-language',
     });
 
-    await fullFactory(engine)([invalidCustomLanguage], ['github-dark']);
+    await fullFactory([invalidCustomLanguage], ['github-dark'], engine);
 
     expect(getSingletonHighlighter).toHaveBeenCalledWith({
       langs: [],
@@ -86,7 +91,7 @@ describe('full bundle factory', () => {
 
 describe('web bundle factory', () => {
   it('passes bundled languages through as-is', async () => {
-    await webFactory(engine)(['html'], ['github-dark']);
+    await webFactory(['html'], ['github-dark'], engine);
 
     expect(getSingletonHighlighter).toHaveBeenCalledWith({
       langs: ['html'],
@@ -96,7 +101,7 @@ describe('web bundle factory', () => {
   });
 
   it('does not pass unsupported string languages to shiki', async () => {
-    await webFactory(engine)(['not-a-language'], ['github-dark']);
+    await webFactory(['not-a-language'], ['github-dark'], engine);
 
     expect(getSingletonHighlighter).toHaveBeenCalledWith({
       langs: [],
@@ -108,27 +113,56 @@ describe('web bundle factory', () => {
 
 describe('bundle wiring', () => {
   it('shares the default JavaScript engine across both bundles', async () => {
-    await fullFactory()(['javascript'], ['github-dark']);
-    await webFactory()(['javascript'], ['github-dark']);
+    await fullFactory(['javascript'], ['github-dark']);
+    await webFactory(['javascript'], ['github-dark']);
 
     expect(getSingletonHighlighter).toHaveBeenCalledTimes(2);
 
-    const expected = await resolveEngine('javascript');
-
     for (const [options] of getSingletonHighlighter.mock.calls) {
-      expect(options.engine).toBe(expected);
+      expect(options.engine).toBe(resolveEngine('javascript'));
     }
   });
 
-  it('each factory loads from its own bundle', async () => {
-    const full = await createFullHighlighter(engine)(
-      ['rust'],
-      ['github-dark']
+  it('can retry initialization after a rejected engine', async () => {
+    const factory = bundledHighlighterFactory(
+      makeSingletonHighlighter(createHighlighter),
+      fullLanguages
     );
 
-    const web = await createWebHighlighter(engine)(
+    const requirements = {
+      languageId: 'javascript',
+      langsToLoad: ['javascript'],
+      themesToLoad: ['github-dark'],
+    };
+
+    const failed = Promise.reject(new Error('engine unavailable'));
+
+    await expect(
+      loadHighlighter('let x', requirements, { engine: failed }, factory)
+    ).rejects.toThrow('engine unavailable');
+
+    const loaded = await loadHighlighter(
+      'let x',
+      requirements,
+      {},
+      factory
+    );
+
+    expect(loaded.getLoadedLanguages()).toContain('javascript');
+    loaded.dispose();
+  });
+
+  it('each factory loads from its own bundle', async () => {
+    const full = await createFullHighlighter(
       ['rust'],
-      ['github-dark']
+      ['github-dark'],
+      engine
+    );
+
+    const web = await createWebHighlighter(
+      ['rust'],
+      ['github-dark'],
+      engine
     );
 
     expect(full.getLoadedLanguages()).toContain('rust');

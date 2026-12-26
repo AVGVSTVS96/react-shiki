@@ -8,6 +8,6 @@ import { bundledHighlighterFactory } from './factory';
  * fraction of the full bundle's size.
  */
 export const createWebHighlighter = bundledHighlighterFactory(
-  () => makeSingletonHighlighter(createHighlighter),
+  makeSingletonHighlighter(createHighlighter),
   bundledLanguages
 );

@@ -7,6 +7,6 @@ import { bundledHighlighterFactory } from './factory';
  * theme, largest size, maximum compatibility.
  */
 export const createFullHighlighter = bundledHighlighterFactory(
-  () => makeSingletonHighlighter(createHighlighter),
+  makeSingletonHighlighter(createHighlighter),
   bundledLanguages
 );
