@@ -330,6 +330,7 @@ Commonly used:
 - `decorations`: wrap ranges of highlighted tokens (default: `[]`)
 - `defaultColor`: default theme mode with multi-theme, `false` to disable (default: `'light'`)
 - `cssVariablePrefix`: prefix for theme color CSS variables (default: `'--shiki-'`)
+- `colorsRendering`: `'css-vars'` or `'none'` to render only the default theme's colors (default: `'css-vars'`)
 - `langAlias`: map custom language names to bundled ones (default: `{}`)
 - `structure`: `'classic'` or `'inline'` HAST/HTML shape (default: `'classic'`)
 - `tabindex`: tab index of the code block (default: `0`)
