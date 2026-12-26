@@ -10,8 +10,12 @@ import type { Sample } from './probe';
 
 const params = new URLSearchParams(location.search);
 
+const selected = params.get('engine');
+
 const engine: ShikiHighlighterProps['engine'] =
-  params.get('engine') === 'javascript' ? 'javascript' : undefined;
+  selected === 'javascript' || selected === 'oniguruma'
+    ? selected
+    : undefined;
 
 const themes = {
   day: { dark: 'github-dark', light: 'github-light' },

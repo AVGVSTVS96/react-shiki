@@ -87,15 +87,13 @@ interface ReactShikiOptions {
   delay?: number;
 
   /**
-   * RegExp engine for syntax highlighting.
-   * - 'oniguruma': compiled WebAssembly engine, maximum grammar support
-   * - 'javascript': pure-JS engine, no WASM fetch, faster startup
+   * The full and web bundles each share one highlighter. The first
+   * request selects the engine. Later conflicting choices warn once
+   * in development. Use a custom highlighter for a different engine.
    *
-   * Named engines are created lazily and cached by react-shiki, so they
-   * are safe to pass inline. A custom engine instance is also accepted;
-   * create it once at module scope, as a new instance on every render
-   * re-triggers highlighting.
-   * @default 'oniguruma'
+   * JavaScript skips unsupported patterns. Choose 'oniguruma' to use
+   * WebAssembly, or pass a custom engine created once at module scope.
+   * @default 'javascript' (skips unsupported patterns)
    */
   engine?: EngineName | Awaitable<RegexEngine>;
 

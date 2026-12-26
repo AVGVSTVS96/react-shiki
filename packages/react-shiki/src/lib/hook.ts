@@ -16,7 +16,11 @@ import type {
 import { useHydrated, useStableValue } from './utils';
 import { cacheScope, readCache, writeCache } from './cache';
 import { useFeatureStyles } from './styles';
-import { findLoadedHighlighter, loadHighlighter } from './highlighter';
+import {
+  findLoadedHighlighter,
+  loadHighlighter,
+  warnEngineConflict,
+} from './highlighter';
 import { resolveLanguage, resolveLoadedLanguage } from './language';
 import { renderReact } from './render';
 import type { LineElements } from './render';
@@ -158,6 +162,7 @@ interface HighlightAttempt<F extends OutputFormat> {
 const useLoadHighlighter = <F extends OutputFormat>(
   request: HighlightRequest<F> | null,
   highlighterFactory: HighlighterFactory,
+  engine: HighlighterOptionsFor<F>['engine'],
   onLoad: (ready: LoadedHighlight<F>) => void
 ) => {
   const nextAllowed = useRef(0);
@@ -181,7 +186,7 @@ const useLoadHighlighter = <F extends OutputFormat>(
         const highlighter = await loadHighlighter(
           code,
           resolved,
-          options,
+          { highlighter: options.highlighter, engine },
           factory.current
         );
 
@@ -211,7 +216,7 @@ const useLoadHighlighter = <F extends OutputFormat>(
       active = false;
       clearTimeout(timer);
     };
-  }, [request, onLoad]);
+  }, [request, engine, onLoad]);
 };
 
 export const useHighlight = <F extends OutputFormat = 'react'>(
@@ -221,7 +226,7 @@ export const useHighlight = <F extends OutputFormat = 'react'>(
   optionsInput: HighlighterOptionsFor<F> | undefined,
   highlighterFactory: HighlighterFactory
 ): HighlightResult<F> => {
-  const { cache, transformers, decorations, ...rest } =
+  const { cache, transformers, decorations, engine, ...rest } =
     optionsInput ?? {};
 
   const callbacks = useStableValue({ transformers, decorations });
@@ -309,6 +314,7 @@ export const useHighlight = <F extends OutputFormat = 'react'>(
   useLoadHighlighter(
     pending ? request : null,
     highlighterFactory,
+    engine,
     setLoaded
   );
 
@@ -335,9 +341,22 @@ export const useHighlight = <F extends OutputFormat = 'react'>(
     if ('error' in current) {
       console.error('[react-shiki] highlight failed', current.error);
     } else {
+      warnEngineConflict(highlighterFactory, {
+        highlighter: stableOpts.highlighter,
+        engine,
+      });
       shown.current = { cache, ...current, format };
     }
-  }, [cache, current, format, callbacks, loaded]);
+  }, [
+    cache,
+    current,
+    format,
+    callbacks,
+    loaded,
+    highlighterFactory,
+    stableOpts.highlighter,
+    engine,
+  ]);
 
   const previous = shown.current;
 

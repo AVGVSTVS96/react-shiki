@@ -1,10 +1,6 @@
-import Shiki from 'react-shiki';
+import ShikiHighlighter from 'react-shiki';
 import mcfunction from './assets/mcfunction.tmLanguage.json';
 import bosque from './assets/bosque.tmLanguage.json';
-
-export const ShikiHighlighter = (props) => (
-  <Shiki engine="javascript" {...props} />
-);
 
 # 🎨 react-shiki
 
@@ -15,7 +11,7 @@ for React, powered by  [Shiki](https://shiki.matsu.io/)
 
 - 🖼️ Provides both a `ShikiHighlighter` component and a `useShikiHighlighter` hook for more flexibility
 - 🔐 Shiki output is processed from HAST directly into React elements, no `dangerouslySetInnerHTML` required
-- 📦 Multiple bundle options: Full bundle (~1.2MB gz), web bundle (~695KB gz), or minimal core bundle for fine-grained bundle control
+- 📦 Full and web bundles with on-demand loading, or a core bundle for custom highlighters
 - 🖌️ Full support for custom TextMate themes and languages
 - 🧬 Automatic highlighting of embedded languages (e.g. TypeScript fenced inside Markdown) via Shiki's `guessEmbeddedLanguages`
 - 🔧 Supports passing custom Shiki transformers to the highlighter, in addition to all other options supported by `codeToHast`
@@ -106,18 +102,15 @@ See the [Shiki docs](https://shiki.style) for more.
 
 <ShikiHighlighter language="tsx" theme="ayu-dark">
 {`
-import ShikiHighlighter, { 
-    createHighlighterCore,        // re-exported from shiki/core
-    createOnigurumaEngine,        // re-exported from shiki/engine/oniguruma
-    createJavaScriptRegexEngine,  // re-exported from shiki/engine/javascript
+import ShikiHighlighter, {
+    createHighlighterCore,
+    createJavaScriptRegexEngine,
 } from 'react-shiki/core';
 
-// Create custom highlighter with dynamic imports to optimize client-side bundle size
 const highlighter = await createHighlighterCore({
     themes: [import('@shikijs/themes/ayu-dark')],
     langs: [import('@shikijs/langs/typescript')],
-    engine: createOnigurumaEngine(import('shiki/wasm')) 
-        // or createJavaScriptRegexEngine()
+    engine: createJavaScriptRegexEngine(),
 });
 
 <ShikiHighlighter highlighter={highlighter} language="typescript" theme="ayu-dark">
@@ -129,23 +122,25 @@ const highlighter = await createHighlighterCore({
 ### RegExp Engines
 [View docs →](https://github.com/avgvstvs96/react-shiki#regexp-engines)
 
+The full and web bundles use JavaScript by default. For grammars that need
+Oniguruma, set `engine="oniguruma"` throughout your app. Each bundle uses
+the first engine it loads.
+
 <ShikiHighlighter language="tsx" theme="one-dark-pro">
 {`
-import { useShikiHighlighter, createJavaScriptRegexEngine } from 'react-shiki';
+import ShikiHighlighter from 'react-shiki';
 
-// Use JavaScript RegExp engine (smaller bundle, no WASM)
-const highlightedCode = useShikiHighlighter(code, 'typescript', 'github-dark', {
-    engine: createJavaScriptRegexEngine()
-});
-
-// Component usage
-<ShikiHighlighter
-    language="typescript"
-    theme="github-dark"
-    engine={createJavaScriptRegexEngine()}
->
-    {code}
-</ShikiHighlighter>
+function CodeBlock({ code }: { code: string }) {
+    return (
+        <ShikiHighlighter
+            language="typescript"
+            theme="github-dark"
+            engine="oniguruma"
+        >
+            {code}
+        </ShikiHighlighter>
+    );
+}
 `.trim()}
 </ShikiHighlighter>
 
