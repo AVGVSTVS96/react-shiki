@@ -10,11 +10,16 @@ import type { TimeoutState } from './types';
 export const useStableValue = <T>(value: T): T => {
   const ref = React.useRef(value);
 
-  if (value !== ref.current && !dequal(value, ref.current)) {
-    ref.current = value;
-  }
+  const stable =
+    value === ref.current || dequal(value, ref.current)
+      ? ref.current
+      : value;
 
-  return ref.current;
+  React.useEffect(() => {
+    ref.current = stable;
+  }, [stable]);
+
+  return stable;
 };
 
 // oxlint-disable-next-line eslint/no-empty-function -- the value never changes, so there is nothing to subscribe to

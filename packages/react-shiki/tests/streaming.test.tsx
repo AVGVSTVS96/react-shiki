@@ -140,6 +140,24 @@ describe('growing code', () => {
     expect(markup()).toBe(markupAtOnce(block(code)));
   });
 
+  it('reuses tokens when line numbers or highlighted lines change', () => {
+    const tokenize = vi.spyOn(highlighter, 'codeToTokens');
+    const { rerender } = render(block(code));
+    rerender(
+      block(code, {
+        showLineNumbers: true,
+        startingLineNumber: 5,
+        highlightLineNumbers: [5],
+      })
+    );
+
+    expect(lines()[0]).toHaveClass(
+      'rs-line-number',
+      'rs-highlighted-line'
+    );
+    expect(tokenize).toHaveBeenCalledOnce();
+  });
+
   it('leaves the DOM of finished lines alone', async () => {
     const { rerender } = render(block(''));
     rerender(block(code.slice(0, 40)));
@@ -196,6 +214,10 @@ describe('growing code', () => {
 
     const [, before, after] = outputs;
 
+    expect(after?.grammarState).toBeDefined();
+    expect(after && highlighter.getLastGrammarState(after.tokens)).toBe(
+      after?.grammarState
+    );
     expect(after?.tokens[0]).toBe(before?.tokens[0]);
 
     expect(after?.tokens).toStrictEqual(

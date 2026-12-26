@@ -84,7 +84,9 @@ export const createTokenizer = (): Tokenizer => {
   let dependencies: unknown[] | null = null;
   let finished: FinishedLines | undefined;
 
-  return (highlighter, code, options) => {
+  let last: { code: string; result: TokensResult } | undefined;
+
+  const tokenize: Tokenizer = (highlighter, code, options) => {
     const previous = dependencies;
     dependencies = findDependencies(highlighter, options);
 
@@ -94,6 +96,10 @@ export const createTokenizer = (): Tokenizer => {
     const canResume =
       dependencies?.every((item, index) => item === previous?.[index]) &&
       code.startsWith(finished?.code ?? '');
+
+    if (canResume && last?.code === code) {
+      return last.result;
+    }
 
     // Code that never grows is tokenized in one go, at no extra cost.
     if (!finished || !canResume) {
@@ -142,6 +148,23 @@ export const createTokenizer = (): Tokenizer => {
 
     const rest = tokenizeFrom(finished, code.slice(finished.code.length));
 
-    return { ...rest, tokens: [...finished.tokens, ...rest.tokens] };
+    // Shiki keys getLastGrammarState by the original token array.
+    const { tokens } = rest;
+    const count = finished.tokens.length;
+    tokens.length += count;
+    tokens.copyWithin(count, 0, tokens.length - count);
+
+    for (const [index, line] of finished.tokens.entries()) {
+      tokens[index] = line;
+    }
+
+    return rest;
+  };
+
+  return (highlighter, code, options) => {
+    const result = tokenize(highlighter, code, options);
+    last = { code, result };
+
+    return result;
   };
 };

@@ -1,8 +1,7 @@
 ---
-"react-shiki": patch
+"react-shiki": minor
 ---
 
-Perf: highlight code synchronously during render when the language and theme are already loaded, and build React elements directly from Shiki tokens instead of going through HAST.
+Show highlighted code on the first render when the language and named theme are ready. React output now uses Shiki tokens directly when possible.
 
-- Warm code blocks can render highlighted immediately without an empty flash or layout shift, and updates avoid an extra commit when everything needed is loaded.
-- Existing transformers, decorations, cold loads, throttling, and server rendering keep their current behavior.
+Custom transformers now run during rendering and bypass the shared cache. Keep them free of side effects because React can retry a render. Blocks using different highlighter instances can safely share a cache.
