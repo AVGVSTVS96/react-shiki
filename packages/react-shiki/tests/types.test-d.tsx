@@ -56,4 +56,13 @@ describe('ShikiHighlighter outputFormat prop', () => {
       ComponentProps<typeof ShikiHighlighter>['outputFormat']
     >().toEqualTypeOf<'react' | 'html' | undefined>();
   });
+
+  it('exposes colorsRendering from Shiki multi-theme options', () => {
+    expectTypeOf<
+      ComponentProps<typeof ShikiHighlighter>['colorsRendering']
+    >().toEqualTypeOf<'css-vars' | 'none' | undefined>();
+    expectTypeOf<HighlighterOptions['colorsRendering']>().toEqualTypeOf<
+      'css-vars' | 'none' | undefined
+    >();
+  });
 });

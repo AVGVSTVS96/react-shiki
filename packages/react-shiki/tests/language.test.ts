@@ -10,7 +10,7 @@ import {
   resolveLoadedLanguage,
 } from '../src/lib/language';
 import type { PreloadLanguage } from '../src/lib/types';
-import { outOfType } from './fakes';
+import { outOfType } from './out-of-type';
 
 const emptyGrammarImport: DynamicImportLanguageRegistration =
   async () => ({

@@ -1,13 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import type { ReactElement } from 'react';
-import { jsx, jsxs, Fragment } from 'react/jsx-runtime';
-import { toJsxRuntime } from 'hast-util-to-jsx-runtime';
-import type { CodeToHastOptions } from 'shiki';
+import type { CodeToHastOptions, HighlighterCore } from 'shiki';
 
 import type {
   HighlightCache,
   HighlighterFactory,
-  HighlighterOptions,
   HighlighterOptionsFor,
   HighlightResult,
   HighlightResultMap,
@@ -16,91 +12,154 @@ import type {
   PreloadLanguage,
   Theme,
   Themes,
-  TimeoutState,
 } from './types';
 
-import { throttleHighlighting, useStableValue } from './utils';
+import { useHydrated, useStableValue } from './utils';
+import { cacheScope, readCache, writeCache } from './cache';
 import { useFeatureStyles } from './styles';
-import {
-  getEmbeddedLanguages,
-  resolveLanguage,
-  resolveLoadedLanguage,
-} from './language';
+import { findLoadedHighlighter, loadHighlighter } from './highlighter';
+import { resolveLanguage, resolveLoadedLanguage } from './language';
+import { renderReact } from './render';
 import { resolveTheme } from './theme';
-import { resolveEngine } from './engine';
 import { buildShikiOptions } from './options';
 
-export async function highlight<F extends OutputFormat = 'react'>(
-  code: string,
+type RenderOptions = Pick<
+  CodeToHastOptions,
+  'transformers' | 'decorations'
+>;
+
+interface HighlightRequest<F extends OutputFormat> {
+  code: string;
+  cacheKey: string | undefined;
   resolved: {
     languageId: string;
     langsToLoad: PreloadLanguage[];
     themesToLoad: Theme[];
     shikiOptions: CodeToHastOptions;
-  },
-  opts: Pick<HighlighterOptions, 'highlighter' | 'engine'> & {
-    outputFormat?: F;
-  },
-  factory: HighlighterFactory
-): Promise<HighlightResultMap[F]> {
-  const { languageId, langsToLoad, themesToLoad, shikiOptions } =
-    resolved;
-
-  const format: OutputFormat = opts.outputFormat ?? 'react';
-
-  const highlighter =
-    opts.highlighter ??
-    (await (async () => {
-      const hl = await factory(
-        langsToLoad,
-        themesToLoad,
-        resolveEngine(opts.engine)
-      );
-
-      await hl.loadLanguage(
-        ...getEmbeddedLanguages(code, languageId, hl)
-      );
-
-      return hl;
-    })());
-
-  const language = resolveLoadedLanguage(
-    languageId,
-    highlighter.getLoadedLanguages()
-  );
-
-  const options = { ...shikiOptions, lang: language };
-
-  const outputs = {
-    react: (): ReactElement =>
-      // oxlint-disable-next-line typescript/no-unsafe-return -- toJsxRuntime returns the global JSX.Element, which React 19's types no longer declare
-      toJsxRuntime(highlighter.codeToHast(code, options), {
-        jsx,
-        jsxs,
-        Fragment,
-      }),
-    html: () => highlighter.codeToHtml(code, options),
-    tokens: () => highlighter.codeToTokens(code, options),
-  } satisfies { [K in OutputFormat]: () => HighlightResultMap[K] };
-
-  // Untyped call sites can pass formats outside OutputFormat; degrade to
-  // react rendering like the pre-tokens ternary did instead of throwing.
-  // oxlint-disable-next-line typescript/no-unsafe-type-assertion, anti-slop/require-safety-comment-for-type-assertion -- outputs[format] returns HighlightResultMap[format], and TS can't tie format to the generic F
-  return (outputs[format] ?? outputs.react)() as HighlightResultMap[F];
+  };
+  options: HighlighterOptionsFor<F>;
 }
 
-const readCache = <F extends OutputFormat>(
-  cache: HighlightCache | undefined,
-  key: string | undefined
-): HighlightResult<F> => {
-  if (!key) {
-    return null;
-  }
+const highlight = <F extends OutputFormat>(
+  highlighter: HighlighterCore,
+  { code, resolved, options, cacheKey }: HighlightRequest<F>,
+  { transformers, decorations }: RenderOptions
+) => {
+  const format: OutputFormat = options.outputFormat ?? 'react';
 
-  // oxlint-disable-next-line typescript/no-unsafe-type-assertion, anti-slop/require-safety-comment-for-type-assertion -- the key includes outputFormat, so an entry under it is HighlightResultMap[F]
-  const cached = cache?.get(key) as HighlightResultMap[F] | undefined;
+  const shikiOptions = {
+    ...resolved.shikiOptions,
+    decorations,
+    transformers: [
+      ...(transformers ?? []),
+      ...(resolved.shikiOptions.transformers ?? []),
+    ],
+    lang: resolveLoadedLanguage(
+      resolved.languageId,
+      highlighter.getLoadedLanguages()
+    ),
+  };
 
-  return cached === undefined || cached === '' ? null : cached;
+  const outputs = {
+    react: () =>
+      renderReact(highlighter, code, shikiOptions, {
+        ...options,
+        transformers,
+        decorations,
+      }),
+    html: () => highlighter.codeToHtml(code, shikiOptions),
+    tokens: () => highlighter.codeToTokens(code, shikiOptions),
+  } satisfies { [K in OutputFormat]: () => HighlightResultMap[K] };
+
+  // Untyped callers can supply an unknown format. Fall back to React.
+  const render = Object.hasOwn(outputs, format)
+    ? outputs[format]
+    : outputs.react;
+
+  return {
+    // Unknown languages may be registered later. Don't keep their plain text.
+    cacheKey:
+      shikiOptions.lang === resolved.languageId ? cacheKey : undefined,
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion, anti-slop/require-safety-comment-for-type-assertion -- the mapped type above checks the return type for each format
+    result: render() as HighlightResultMap[F],
+  };
+};
+
+interface LoadedHighlight<F extends OutputFormat> {
+  request: HighlightRequest<F>;
+  highlighter: HighlighterCore;
+}
+
+interface ShownHighlight<F extends OutputFormat> {
+  cache?: HighlightCache;
+  cacheKey?: string;
+  format: OutputFormat;
+  result: HighlightResultMap[F];
+}
+
+interface HighlightAttempt<F extends OutputFormat> {
+  loaded?: LoadedHighlight<F>;
+  callbacks: RenderOptions;
+}
+
+/** Only missing resources and explicitly delayed requests need an effect. */
+const useLoadHighlighter = <F extends OutputFormat>(
+  request: HighlightRequest<F> | null,
+  highlighterFactory: HighlighterFactory,
+  onLoad: (ready: LoadedHighlight<F>) => void
+) => {
+  const nextAllowed = useRef(0);
+  const factory = useRef(highlighterFactory);
+
+  useEffect(() => {
+    factory.current = highlighterFactory;
+  }, [highlighterFactory]);
+
+  useEffect((): (() => void) | undefined => {
+    if (!request) {
+      return undefined;
+    }
+
+    let active = true;
+    const { code, resolved, options } = request;
+    const { delay } = options;
+
+    const load = async () => {
+      try {
+        const highlighter = await loadHighlighter(
+          code,
+          resolved,
+          options,
+          factory.current
+        );
+
+        if (active) {
+          onLoad({ request, highlighter });
+        }
+      } catch (error) {
+        console.error('[react-shiki] highlight failed', error);
+      }
+    };
+
+    let timer: ReturnType<typeof setTimeout> | undefined;
+
+    if (delay) {
+      timer = setTimeout(
+        () => {
+          nextAllowed.current = Date.now() + delay;
+          void load();
+        },
+        Math.max(0, nextAllowed.current - Date.now())
+      );
+    } else {
+      void load();
+    }
+
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
+  }, [request, onLoad]);
 };
 
 export const useHighlight = <F extends OutputFormat = 'react'>(
@@ -110,9 +169,10 @@ export const useHighlight = <F extends OutputFormat = 'react'>(
   optionsInput: HighlighterOptionsFor<F> | undefined,
   highlighterFactory: HighlighterFactory
 ): HighlightResult<F> => {
-  const { cache, ...rest } = optionsInput ?? {};
-  const cacheRef = useRef(cache);
-  cacheRef.current = cache;
+  const { cache, transformers, decorations, ...rest } =
+    optionsInput ?? {};
+
+  const callbacks = useStableValue({ transformers, decorations });
 
   // This hook owns the line-number/highlight output, so it also owns the
   // corresponding styles. The primitive boolean limits effect reruns.
@@ -145,100 +205,116 @@ export const useHighlight = <F extends OutputFormat = 'react'>(
     };
   }, [stableLang, stableTheme, stableOpts]);
 
+  const source = stableOpts.highlighter ?? highlighterFactory;
   const hasCache = Boolean(cache);
 
-  const cacheScope = useMemo(
+  const scope = useMemo(
     () =>
       hasCache
-        ? JSON.stringify([
-            stableOpts.outputFormat ?? 'react',
-            resolved.shikiOptions,
-            stableOpts.startingLineNumber,
-            stableOpts.highlightLineNumbers,
-          ])
+        ? cacheScope(source, stableOpts, resolved, callbacks)
         : undefined,
-    [hasCache, resolved, stableOpts]
+    [hasCache, source, stableOpts, resolved, callbacks]
   );
 
-  const cacheKey = cacheScope && `${cacheScope}\n${code}`;
+  const cacheKey = scope && `${scope}\n${code}`;
 
-  const [highlightedCode, setHighlightedCode] = useState(() =>
-    readCache<F>(cache, cacheKey)
+  const request = useMemo(
+    (): HighlightRequest<F> => ({
+      code,
+      cacheKey,
+      resolved,
+      options: stableOpts,
+    }),
+    [code, cacheKey, resolved, stableOpts]
   );
 
-  const shown = useRef({ key: cacheKey, result: highlightedCode });
+  const shown = useRef<ShownHighlight<F> | undefined>(undefined);
+  const lastAttempt = useRef<HighlightAttempt<F> | undefined>(undefined);
+  const isHydrated = useHydrated();
+  const [loaded, setLoaded] = useState<LoadedHighlight<F>>();
 
-  useEffect(
-    () => () => {
-      const { key, result } = shown.current;
-
-      if (key && result !== null && result !== '') {
-        cacheRef.current?.set(key, result);
-      }
-    },
-    []
-  );
-
-  const requestIdRef = useRef(0);
-
-  const timeoutControl = useRef<TimeoutState>({
-    nextAllowedTime: 0,
-    timeoutId: undefined,
-  });
-
-  // Factory is invoked imperatively; its identity is not semantic, so it must
-  // not invalidate the effect on every render. See issue #161.
-  const highlighterFactoryRef = useRef(highlighterFactory);
-  highlighterFactoryRef.current = highlighterFactory;
-
-  useEffect(() => {
-    const requestId = ++requestIdRef.current;
-    const timeouts = timeoutControl.current;
-
-    const show = (result: HighlightResult<F>) => {
-      shown.current = { key: cacheKey, result };
-      setHighlightedCode(result);
-    };
-
-    const run = async () => {
-      try {
-        const result = await highlight<F>(
-          code,
-          resolved,
-          stableOpts,
-          highlighterFactoryRef.current
-        );
-
-        if (requestId === requestIdRef.current) {
-          show(result);
-        }
-      } catch (error) {
-        console.error('[react-shiki] highlight failed', error);
-      }
-    };
-
-    const cached = readCache<F>(cacheRef.current, cacheKey);
-
-    if (!resolved.languageId) {
-      return () => {
-        clearTimeout(timeouts.timeoutId);
-      };
+  const current = useMemo(() => {
+    if (!isHydrated || !request.resolved.languageId) {
+      return null;
     }
+
+    const cached = readCache<F>(cache, request.cacheKey);
 
     if (cached !== null) {
-      if (shown.current.result !== cached) {
-        show(cached);
-      }
-    } else if (stableOpts.delay) {
-      throttleHighlighting(run, timeoutControl, stableOpts.delay);
-    } else {
-      void run();
+      return { result: cached, cacheKey: request.cacheKey };
     }
 
-    return () => {
-      clearTimeout(timeouts.timeoutId);
-    };
-  }, [code, cacheKey, resolved, stableOpts]);
+    // Even a failed attempt consumes its turn. A new callback waits
+    // for the next tick while the last successful output stays visible.
+    const previous = lastAttempt.current;
 
-  return highlightedCode;
+    if (
+      request.options.delay &&
+      (loaded?.request !== request ||
+        (previous?.loaded === loaded && previous.callbacks !== callbacks))
+    ) {
+      return null;
+    }
+
+    try {
+      const highlighter =
+        loaded?.request === request
+          ? loaded.highlighter
+          : findLoadedHighlighter(
+              request.code,
+              request.resolved,
+              request.options,
+              highlighterFactory
+            );
+
+      return highlighter
+        ? highlight(highlighter, request, callbacks)
+        : null;
+    } catch (error) {
+      return { result: null, error };
+    }
+  }, [cache, callbacks, highlighterFactory, isHydrated, loaded, request]);
+
+  const pending =
+    isHydrated && Boolean(resolved.languageId) && current === null;
+
+  useLoadHighlighter(
+    pending ? request : null,
+    highlighterFactory,
+    setLoaded
+  );
+
+  const undoWrite = useRef<ReturnType<typeof writeCache>>(undefined);
+
+  useEffect(() => {
+    // StrictMode replays mount effects. Undo the simulated unmount.
+    undoWrite.current?.();
+
+    return () => {
+      undoWrite.current = writeCache(shown.current);
+    };
+  }, []);
+
+  const format = request.options.outputFormat ?? 'react';
+
+  useEffect(() => {
+    if (!current) {
+      return;
+    }
+
+    lastAttempt.current = { loaded, callbacks };
+
+    if ('error' in current) {
+      console.error('[react-shiki] highlight failed', current.error);
+    } else {
+      shown.current = { cache, ...current, format };
+    }
+  }, [cache, current, format, callbacks, loaded]);
+
+  const previous = shown.current;
+
+  return (
+    current?.result ??
+    (previous?.format === format ? previous.result : null)
+  );
 };

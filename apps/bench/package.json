@@ -1,0 +1,25 @@
+{
+  "name": "bench",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "bench": "node run.ts",
+    "bench:counts": "node run.ts --counts",
+    "typecheck": "tsc"
+  },
+  "dependencies": {
+    "react": "catalog:",
+    "react-dom": "catalog:",
+    "react-shiki": "workspace:*",
+    "react-shiki-released": "npm:react-shiki@0.11.3"
+  },
+  "devDependencies": {
+    "@types/node": "25.9.9",
+    "@types/react": "catalog:",
+    "@types/react-dom": "catalog:",
+    "@vitejs/plugin-react": "^6.2.1",
+    "playwright": "1.63.0",
+    "vite": "^8.3.6"
+  }
+}

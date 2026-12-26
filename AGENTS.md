@@ -8,7 +8,8 @@ A React component and hook for syntax highlighting with Shiki, published to npm 
 - `pnpm fix`: oxlint's fixes, then oxfmt.
 - `pnpm package:dev` / `pnpm playground:dev`: watch-build the package / run the playground.
 - `pnpm --filter react-shiki check:package`: checks the built `dist` (plain Node ESM import, no CSS import in JS, hook-only bundles drop the component and its CSS).
-- `pnpm bench`: the Vitest benchmarks.
+- `pnpm bench`: compares the workspace build against the published `react-shiki` release in Chromium across six user journeys (`--journey`, `--runs`, `--slowdown`, `--engine`, `--control`). Requires Playwright Chromium.
+- `pnpm bench:counts`: checks React commit counts and layout shift against `apps/bench/budgets.json`. Runs in CI.
 - `pnpm changeset`: records a release note for a change to the published package.
 
 ## Map
@@ -17,6 +18,7 @@ A React component and hook for syntax highlighting with Shiki, published to npm 
 | --- | --- | --- |
 | `packages/react-shiki/` | the npm package: entries `src/index.ts` (full Shiki bundle), `src/web.ts`, `src/core.ts`; `src/lib/` hook, component, theme, language, engine; `src/bundles/` highlighter factories | its own dependencies |
 | `apps/playground/` | Vite + MDX demo at react-shiki.vercel.app (Vercel root `apps/playground`) | `react-shiki` (workspace) |
+| `apps/bench/` | Chromium benchmark harness comparing the workspace build against `react-shiki-released` | `react-shiki` (workspace and released) |
 | `tools/oxlint/` | the shared no-comments rule | nothing |
 
 ## Rules and what enforces them
@@ -27,6 +29,9 @@ A React component and hook for syntax highlighting with Shiki, published to npm 
 | Works on React 18 and 19, builds on Node 22, 24 and 26 | `.github/workflows/compat.yml` |
 | Effects only in the library's hook layer (`src/lib/hook.ts`, `styles.ts`, `utils.ts`) | `no-restricted-imports` in `oxlint.config.ts` |
 | No `any`, `as` or non-null `!` | Ultracite core, type-aware |
+| No fake highlighters, fixed sleeps, spy polling, or flake masking in tests | [Landmines](https://github.com/interfere-inc/landmines) in `oxlint.config.ts` (`allow` counts only shrink) |
+| Token-based rendering matches Shiki's HAST output | `tests/render.test.ts` |
+| Warm renders highlight in one commit without layout shift | `apps/bench/budgets.json` |
 | No comments, except in `packages/react-shiki/src` | `tools/oxlint/no-comments.ts` |
 | A change to the published package carries a changeset | judgment; the Claude review checks it |
 
@@ -37,4 +42,6 @@ A React component and hook for syntax highlighting with Shiki, published to npm 
 - pnpm, not bun: CI swaps React versions with `pnpm add` and builds on a Node matrix, and installs are held to pnpm 12's supply-chain policies (package release age and allowed build scripts, set in `pnpm-workspace.yaml`).
 - The playground stays on TypeScript 6: `@mdx-js/typescript-plugin` needs TypeScript 6's JavaScript compiler API (pinned in `renovate.json`).
 - Formatting keeps the repo's Biome-era style (74 columns, single quotes) so open PRs and outside contributors don't fight a reformat.
+- Wall-clock timings are too noisy to gate CI: `bench` reports medians with 95% bootstrap intervals (use `--runs 30` if an interval spans zero), while `bench:counts` gates on deterministic commit and CLS budgets. Lower budgets in `apps/bench/budgets.json` when counts improve, and run `pnpm bench` for affected journeys before changing rendering.
+- New Shiki options fall back to the HAST path until added to `tokenOptions` in `src/lib/render.ts` and covered in `tests/render.test.ts`.
 - `useShikiHighlighter` reruns only on real input changes (issue #161): keep inputs stable through `useStableValue`, and keep the factory out of effect deps.

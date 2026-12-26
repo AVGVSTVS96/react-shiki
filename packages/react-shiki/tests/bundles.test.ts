@@ -7,7 +7,7 @@ import { bundledHighlighterFactory } from '../src/bundles/factory';
 import { createFullHighlighter } from '../src/bundles/full';
 import { createWebHighlighter } from '../src/bundles/web';
 import type { PreloadLanguage } from '../src/lib/types';
-import { outOfType } from './fakes';
+import { outOfType } from './out-of-type';
 
 type GetSingletonHighlighter = Parameters<
   typeof bundledHighlighterFactory

@@ -21,7 +21,7 @@ const toArray = <T>(value?: T | T[]): T[] => {
 /** Deferred `LanguageInput` forms (getter, promise, module, array) that shiki resolves itself */
 type DynamicLanguage = Exclude<LanguageInput, LanguageRegistration>;
 
-const isDynamicLanguage = (
+export const isDynamicLanguage = (
   lang: PreloadLanguage
 ): lang is DynamicLanguage =>
   typeof lang === 'function' ||

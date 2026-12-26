@@ -1,7 +1,7 @@
 import { describe, expect, vi, it } from 'vitest';
 import { resolveEngine } from '../src/lib/engine';
 import type { EngineName } from '../src/lib/types';
-import { outOfType } from './fakes';
+import { outOfType } from './out-of-type';
 
 const trap = (name: string) => () => {
   throw new Error(`${name} should not be imported for 'javascript'`);

@@ -1,5 +1,6 @@
 import { defineConfig } from 'oxlint';
 import antiSlop from 'ultracite/oxlint/anti-slop';
+import landmines from '@interfere/landmines/configs/recommended.json' with { type: 'json' };
 import core from 'ultracite/oxlint/core';
 import react from 'ultracite/oxlint/react';
 import vitest from 'ultracite/oxlint/vitest';
@@ -11,8 +12,18 @@ const effectHooks = {
   name: 'react',
 };
 
+const landminesRules = Object.fromEntries(
+  Object.keys(landmines.rules).map((rule) => [rule, 'error' as const])
+);
+
 export default defineConfig({
-  extends: [core, react, vitest, antiSlop],
+  extends: [
+    core,
+    react,
+    vitest,
+    antiSlop,
+    { jsPlugins: landmines.jsPlugins, rules: landminesRules },
+  ],
   ignorePatterns: [...(core.ignorePatterns ?? []), '**/dist/**'],
   jsPlugins: [
     { name: 'no-comments', specifier: './tools/oxlint/no-comments.ts' },
@@ -61,6 +72,13 @@ export default defineConfig({
       rules: { 'no-restricted-imports': 'off', 'react/refs': 'off' },
     },
     {
+      files: ['apps/bench/**'],
+      rules: {
+        'eslint/no-await-in-loop': 'off',
+        'promise/avoid-new': 'off',
+      },
+    },
+    {
       files: ['packages/react-shiki/tests/**'],
       plugins: ['vitest'],
       rules: {
@@ -69,6 +87,16 @@ export default defineConfig({
         'vitest/prefer-to-be-falsy': 'off',
         'vitest/prefer-to-be-truthy': 'off',
         'vitest/require-top-level-describe': 'off',
+        'landmines/no-test-doubles': [
+          'error',
+          {
+            allow: {
+              'packages/react-shiki/tests/engine.test.ts': 3,
+              'packages/react-shiki/tests/setup.ts': 1,
+              'packages/react-shiki/tests/styles.test.ts': 2,
+            },
+          },
+        ],
       },
     },
   ],
