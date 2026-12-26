@@ -195,6 +195,34 @@ const Inline = ({ label, delay }: { label: string; delay?: number }) => {
   return <div data-testid="code">{output}</div>;
 };
 
+const Decorated = ({
+  label,
+  cache,
+  delay,
+}: Pick<HighlighterOptions, 'cache' | 'delay'> & { label: string }) => {
+  const output = useCoreHighlighter(
+    'let a',
+    'javascript',
+    'github-dark',
+    {
+      highlighter,
+      cache,
+      delay,
+      decorations: [
+        {
+          start: 0,
+          end: 3,
+          transform(element) {
+            element.properties['data-label'] = label;
+          },
+        },
+      ],
+    }
+  );
+
+  return <div data-testid="code">{output}</div>;
+};
+
 describe('when the language and theme are loaded', () => {
   it('highlights on the first render, with nothing rendered before it', async () => {
     const { onRender, outputs } = recordOutputs();
@@ -700,6 +728,20 @@ describe('delay', () => {
     expect(vi.getTimerCount()).toBe(0);
   });
 
+  it('applies the latest inline decoration without restarting the timer', async () => {
+    const { rerender } = render(<Decorated label="a" delay={100} />);
+    await advance(0);
+    expect(screen.getByText('let')).toHaveAttribute('data-label', 'a');
+
+    rerender(<Decorated label="b" delay={100} />);
+    await advance(50);
+    rerender(<Decorated label="c" delay={100} />);
+    expect(screen.getByText('let')).toHaveAttribute('data-label', 'a');
+    await advance(50);
+    expect(screen.getByText('let')).toHaveAttribute('data-label', 'c');
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
   it('drops a waiting highlight on unmount', async () => {
     const tokenize = vi.spyOn(highlighter, 'codeToTokens');
     const { rerender, unmount } = render(delayed('a'));
@@ -755,30 +797,31 @@ describe('delay', () => {
 
   it('does not reset the throttle window on a cache hit', async () => {
     const cache: HighlightCache = new Map();
-    render(block('let a', cache)).unmount();
+    const props = { cache, delay: 100, highlighter };
+    render(block('cached', cache)).unmount();
 
-    const { rerender } = render(
-      <Core
-        cache={cache}
-        code="let a"
-        delay={100}
-        highlighter={highlighter}
-      />
-    );
-
-    expect(shownCode()).toBe('let a');
+    const { rerender } = render(<Core {...props} code="cached" />);
+    expect(shownCode()).toBe('cached');
 
     rerender(
       <Core
-        cache={cache}
-        code="let b"
-        delay={100}
-        highlighter={highlighter}
+        {...props}
+        code="first"
+        transformers={[{ preprocess: (code) => code.toUpperCase() }]}
       />
     );
-
     await advance(0);
-    expect(shownCode()).toBe('let b');
+    expect(shownCode()).toBe('FIRST');
+
+    await advance(90);
+    rerender(<Core {...props} code="cached" />);
+    expect(shownCode()).toBe('cached');
+    expect(vi.getTimerCount()).toBe(0);
+
+    await advance(10);
+    rerender(<Core {...props} code="last" />);
+    await advance(0);
+    expect(shownCode()).toBe('last');
   });
 });
 
@@ -840,6 +883,68 @@ describe('cache', () => {
       backgroundColor: 'rgb(171, 205, 239)',
     });
     other.dispose();
+  });
+
+  it('does not share output from decoration callbacks', () => {
+    const cache = new Map();
+    render(<Decorated label="first" cache={cache} />).unmount();
+    render(<Decorated label="second" cache={cache} />);
+    expect(screen.getByText('let')).toHaveAttribute(
+      'data-label',
+      'second'
+    );
+    expect(cache.size).toBe(0);
+  });
+
+  it('distinguishes grammar states with the same scopes', () => {
+    const cache = new Map();
+    const tail = '```\n# Heading';
+
+    const afterFence = (opening: string) => (
+      <Core
+        code={tail}
+        language="markdown"
+        highlighter={highlighter}
+        cache={cache}
+        grammarState={highlighter.getLastGrammarState(opening, {
+          lang: 'markdown',
+          theme: 'github-dark',
+        })}
+      />
+    );
+
+    const first = render(afterFence('```'));
+    const outside = first.container.innerHTML;
+    first.unmount();
+
+    const second = render(afterFence('````'));
+    expect(second.container.innerHTML).not.toBe(outside);
+  });
+
+  it('loads a newly supplied grammar after a plaintext fallback', async () => {
+    const cache = new Map();
+
+    const props = {
+      cache,
+      code: 'move 10',
+      language: 'cached-point',
+    };
+
+    const first = render(<Bundled {...props} />);
+    await screen.findByText('move 10');
+    first.unmount();
+    expect(cache.size).toBe(0);
+
+    render(
+      <Bundled
+        {...props}
+        preloadLanguages={pointGrammar(props.language)}
+      />
+    );
+    const keyword = await screen.findByText('move');
+    expect(keyword).toHaveStyle({
+      color: 'rgb(249, 117, 131)',
+    });
   });
 
   it('keeps themes apart', () => {
