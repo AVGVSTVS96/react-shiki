@@ -869,6 +869,40 @@ describe('cache', () => {
     ]);
   });
 
+  it('discards an interrupted stream before caching the next edit', () => {
+    const cache = new Map();
+    const pending = deferred<undefined>();
+    const prefix = 'let a = 1;\n';
+    const final = `${prefix}let b = 2;`;
+
+    const update = (text: string, suspend = false) => (
+      <Suspense fallback="waiting">
+        {block(text, cache)}
+        {suspend && <Suspend pending={pending.promise} />}
+      </Suspense>
+    );
+
+    const { rerender, unmount } = render(update(''));
+    rerender(update(prefix));
+    rerender(update(`${prefix}/*\nstill inside a comment`, true));
+    expect(screen.getByText('waiting')).toBeInTheDocument();
+
+    rerender(update(final));
+    const expected = document.createElement('div');
+    expected.innerHTML = highlighter.codeToHtml(final, {
+      lang: 'javascript',
+      theme: 'github-dark',
+    });
+    expect(describeDom(screen.getByTestId('code'))).toStrictEqual(
+      describeDom(expected)
+    );
+    expect(cache.size).toBe(0);
+    unmount();
+    expect([...cache.keys()]).toStrictEqual([
+      expect.stringContaining(final),
+    ]);
+  });
+
   it('keeps supplied highlighters apart in a shared cache', async () => {
     const cache: HighlightCache = new Map();
     render(block('let a', cache)).unmount();

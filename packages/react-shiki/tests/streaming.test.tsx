@@ -140,17 +140,24 @@ describe('growing code', () => {
     expect(markup()).toBe(markupAtOnce(block(code)));
   });
 
-  it('reuses tokens when line numbers or highlighted lines change', () => {
+  it('reuses tokens when block attributes or line styles change', () => {
     const tokenize = vi.spyOn(highlighter, 'codeToTokens');
-    const { rerender } = render(block(code));
+    const { container, rerender } = render(block(code));
     rerender(
       block(code, {
+        meta: { 'data-file': 'example.tsx' },
+        rootStyle: 'color:blue',
+        tabindex: false,
         showLineNumbers: true,
         startingLineNumber: 5,
         highlightLineNumbers: [5],
       })
     );
 
+    const pre = container.querySelector('pre');
+    expect(pre).toHaveAttribute('data-file', 'example.tsx');
+    expect(pre).toHaveStyle({ color: 'rgb(0, 0, 255)' });
+    expect(pre).not.toHaveAttribute('tabindex');
     expect(lines()[0]).toHaveClass(
       'rs-line-number',
       'rs-highlighted-line'

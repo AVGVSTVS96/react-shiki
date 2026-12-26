@@ -193,14 +193,16 @@ export const useHighlight = <F extends OutputFormat = 'react'>(
     startingLineNumber,
     highlightLineNumbers,
     delay,
+    meta,
+    rootStyle,
+    tabindex,
     ...tokenOptions
   } = stableOpts;
 
   const inputs = useStableValue(tokenOptions);
 
-  // The tokenizer outlives line styling changes; the line elements don't. Both
-  // are written during render, which is safe: they only save work, and the
-  // tokenizer starts over when the code no longer matches.
+  // Presentation changes can reuse tokens. After an interrupted render the
+  // tokenizer checks the grammar, themes and source prefix before resuming.
   const resources = useMemo(
     () => ({
       ...resolveLanguage(

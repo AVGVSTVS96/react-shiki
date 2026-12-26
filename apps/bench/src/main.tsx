@@ -80,11 +80,12 @@ const show = (view: View) => {
 
 show({ name: 'home' });
 
-const blocks = () => [...main.querySelectorAll('pre.shiki')];
+const highlightedBlocks = (theme: keyof typeof themes = 'day') => [
+  ...main.querySelectorAll(`pre.shiki.${themes[theme].dark}`),
+];
 
 const chatIsHighlighted = (theme: keyof typeof themes) => () =>
-  blocks().filter((pre) => pre.classList.contains(themes[theme].dark))
-    .length === conversation.length;
+  highlightedBlocks(theme).length === conversation.length;
 
 const chat = async (
   theme: keyof typeof themes,
@@ -110,7 +111,8 @@ const grow = async (
       const code = from + text.slice(0, end);
 
       trackUpdate(
-        () => (blocks()[0]?.textContent.length ?? 0) >= code.length
+        () =>
+          (highlightedBlocks()[0]?.textContent.length ?? 0) >= code.length
       );
       show({ code, name: 'live' });
       await sleep(ms);
@@ -118,19 +120,28 @@ const grow = async (
   });
 
 const blocksLength = () =>
-  blocks().reduce((sum, { textContent }) => sum + textContent.length, 0);
+  highlightedBlocks().reduce(
+    (sum, { textContent }) => sum + textContent.length,
+    0
+  );
 
 const streamReply = async () => {
   const before = blocksLength();
   const { push, end } = await startReply(main);
 
   return await measureJourney(async (trackUpdate) => {
+    let previous = 0;
+
     for (let at = 0; at < reply.length; at += deltaLength) {
       const expected = visibleCode(
         reply.slice(0, at + deltaLength)
       ).length;
 
-      trackUpdate(() => blocksLength() - before >= expected);
+      if (expected > previous) {
+        trackUpdate(() => blocksLength() - before >= expected);
+        previous = expected;
+      }
+
       push(reply.slice(at, at + deltaLength));
       await sleep(chunkMs);
     }

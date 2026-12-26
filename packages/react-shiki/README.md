@@ -803,7 +803,7 @@ By default, react-shiki builds React elements directly from Shiki tokens. It use
 
 ### Streaming
 
-Pass the code received so far on each update. As it grows, react-shiki reuses completed lines and highlights the unfinished tail. No streaming flag is needed.
+Pass the full text received so far on each update. As more code arrives, react-shiki reuses completed lines and resumes highlighting at the unfinished line.
 
 ```tsx
 <ShikiHighlighter language="tsx" theme="github-dark">
@@ -811,11 +811,11 @@ Pass the code received so far on each update. As it grows, react-shiki reuses co
 </ShikiHighlighter>
 ```
 
-- Applies to React and token output. With `outputFormat: 'tokens'`, finished lines keep the same array between updates, so custom renderers can memoize by line; treat the tokens as read-only.
-- HTML output and options that need the HAST pipeline (see [Rendering Performance](#rendering-performance)) highlight the full code on every update.
-- ANSI output, and themes without a unique `name`, are also tokenized in full.
-- Editing earlier lines or changing the language or theme restarts highlighting. Changing line numbers or highlighted lines reuses the existing tokens.
-- The unfinished line is tokenized again on every update, so a very long single line (e.g. minified code) gains little.
+React output reuses elements for completed lines. With `outputFormat: 'tokens'`, each completed line keeps its token array, so a custom renderer can memoize by line. Treat those arrays as read-only.
+
+Editing an earlier line or changing the language or theme restarts highlighting. Changing line numbers, highlighted lines or block attributes reuses the tokens. A long single line still needs to be highlighted on every update.
+
+HTML output and React options that require [Shiki's full markup pipeline](#rendering-performance) process the whole block. ANSI and themes without unique names also use full highlighting.
 
 ### Throttling Real-time Highlighting
 
