@@ -148,7 +148,9 @@ export const createTokenizer = (): Tokenizer => {
 
     const rest = tokenizeFrom(finished, code.slice(finished.code.length));
 
-    // Shiki keys getLastGrammarState by the original token array.
+    // Shiki keys getLastGrammarState by the original token array, so finished
+    // lines are prepended in place. Spreading them into `unshift` would
+    // overflow the stack on very long code.
     const { tokens } = rest;
     const count = finished.tokens.length;
     tokens.length += count;

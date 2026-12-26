@@ -142,6 +142,9 @@ export const useHighlight = <F extends OutputFormat = 'react'>(
 
   const inputs = useStableValue(tokenOptions);
 
+  // The tokenizer outlives line styling changes; the line elements don't. Both
+  // are written during render, which is safe: they only save work, and the
+  // tokenizer starts over when the code no longer matches.
   const resources = useMemo(
     () => ({
       ...resolveLanguage(
