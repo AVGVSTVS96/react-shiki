@@ -160,7 +160,7 @@ export const isLoadableLanguage = <T extends string>(
   }
 
   if (typeof lang === 'string') {
-    return lang in bundledLanguages;
+    return Object.hasOwn(bundledLanguages, lang);
   }
 
   if (isDynamicLanguage(lang)) {
@@ -194,6 +194,7 @@ export const getEmbeddedLanguages = (
 
   return guessEmbeddedLanguages(code, languageId).flatMap(
     // oxlint-disable-next-line typescript/promise-function-async -- returns shiki's LanguageInput, which can itself be a promise
-    (language) => bundled[language] ?? []
+    (language) =>
+      Object.hasOwn(bundled, language) ? (bundled[language] ?? []) : []
   );
 };

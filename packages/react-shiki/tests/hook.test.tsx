@@ -1,3 +1,4 @@
+import { isValidElement } from 'react';
 import { setTimeout as delay } from 'node:timers/promises';
 import { act, render, renderHook, waitFor } from '@testing-library/react';
 import { vi, afterEach, expect, describe, beforeEach, it } from 'vitest';
@@ -169,6 +170,19 @@ describe('useShikiHighlighter Hook', () => {
       });
     });
 
+    it('keeps Markdown with unknown embedded languages readable', async () => {
+      const code = '```__proto__\nplain\n```';
+
+      const { container } = renderComponent({
+        code,
+        language: 'markdown',
+      });
+
+      await waitFor(() => {
+        expect(container.querySelector('code')?.textContent).toBe(code);
+      });
+    });
+
     it('falls back to plaintext for malformed custom language objects', async () => {
       const code = 'function test() { return true; }';
 
@@ -321,6 +335,55 @@ describe('useShikiHighlighter Hook', () => {
   });
 
   describe('Async robustness', () => {
+    it('skips superseded and unmounted blocks while Shiki loads', async () => {
+      const processed: string[] = [];
+
+      const transformer: ShikiTransformer = {
+        preprocess(code) {
+          processed.push(code);
+
+          return code;
+        },
+      };
+
+      const block = (code: string) => (
+        <TestComponent
+          code={code}
+          language="javascript"
+          theme="github-dark"
+          transformers={[transformer]}
+        />
+      );
+
+      const view = render(block('old'));
+      render(block('unmounted')).unmount();
+      view.rerender(block('latest'));
+
+      await view.findByText('latest');
+      expect(processed).toStrictEqual(['latest']);
+    });
+
+    it('never returns tokens as React children when the format changes', async () => {
+      const { result, rerender } = renderHook(
+        (outputFormat: OutputFormat) =>
+          useShikiHighlighter('let x', 'js', 'github-dark', {
+            outputFormat,
+          }),
+        { initialProps: 'tokens' }
+      );
+
+      await waitFor(() => {
+        expect(result.current).toHaveProperty('tokens');
+      });
+
+      rerender('react');
+      expect(result.current).toBeNull();
+
+      await waitFor(() => {
+        expect(isValidElement(result.current)).toBe(true);
+      });
+    });
+
     it('ignores stale highlight results from earlier requests', async () => {
       const pending: ((highlighter: HighlighterCore) => void)[] = [];
 
