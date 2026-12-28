@@ -17,6 +17,14 @@ import type {
 } from 'shiki';
 
 import type { HighlighterOptionsFor, OutputFormat } from './types';
+import type { Tokenizer } from './tokenize';
+
+/**
+ * Elements of already rendered lines. React skips a line when it gets the
+ * same element again. Elements depend on the line's index, so a token array
+ * must never move to another line.
+ */
+export type LineElements = WeakMap<ThemedToken[], ReactElement>;
 
 /**
  * Options supported by the direct token-to-React path (react-shiki options,
@@ -223,7 +231,8 @@ const renderToken = (token: ThemedToken, position: number) => {
 const renderBlock = (
   pre: ReactElement,
   source: string[] | ThemedToken[][],
-  options: HighlighterOptionsFor<OutputFormat>
+  options: HighlighterOptionsFor<OutputFormat>,
+  lineElements?: LineElements
 ): ReactElement => {
   const {
     highlightLineNumbers = [],
@@ -235,7 +244,10 @@ const renderBlock = (
     highlightLineNumbers.filter(Number.isInteger)
   );
 
-  const lines = source.flatMap((line, index): ReactNode[] => {
+  const renderLine = (
+    line: ThemedToken[] | string,
+    index: number
+  ): ReactElement => {
     const className = [
       'line',
       showLineNumbers && 'rs-line-number',
@@ -245,7 +257,7 @@ const renderBlock = (
       .filter(Boolean)
       .join(' ');
 
-    const element = createElement(
+    return createElement(
       'span',
       { className },
       typeof line === 'string'
@@ -256,6 +268,17 @@ const renderBlock = (
           ).map(renderToken),
       `span-${index}`
     );
+  };
+
+  const lines = source.flatMap((line, index): ReactNode[] => {
+    const cached =
+      typeof line === 'string' ? undefined : lineElements?.get(line);
+
+    const element = cached ?? renderLine(line, index);
+
+    if (!cached && typeof line !== 'string') {
+      lineElements?.set(line, element);
+    }
 
     return index === 0 ? [element] : ['\n', element];
   });
@@ -310,17 +333,22 @@ export const renderReact = (
   highlighter: HighlighterCore,
   code: string,
   shikiOptions: CodeToHastOptions,
-  options: HighlighterOptionsFor<OutputFormat>
+  options: HighlighterOptionsFor<OutputFormat>,
+  {
+    tokenize,
+    lineElements,
+  }: { tokenize: Tokenizer; lineElements: LineElements }
 ): ReactElement => {
   if (!canRenderTokens(options)) {
     return toReact(highlighter.codeToHast(code, shikiOptions));
   }
 
-  const result = highlighter.codeToTokens(code, shikiOptions);
+  const result = tokenize(highlighter, code, shikiOptions);
 
   return renderBlock(
     createPre(shikiOptions, result),
     result.tokens,
-    options
+    options,
+    lineElements
   );
 };

@@ -24,6 +24,7 @@ const journeys = [
   'switch theme',
   'type in editor',
   'stream reply',
+  'chat with a model',
 ];
 
 const { values: flags } = parseArgs({

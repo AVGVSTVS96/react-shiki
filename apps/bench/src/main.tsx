@@ -3,7 +3,8 @@ import { createRoot } from 'react-dom/client';
 import { flushSync } from 'react-dom';
 import { ShikiHighlighter } from 'react-shiki';
 import type { ShikiHighlighterProps } from 'react-shiki';
-import { conversation, longestCode } from './conversation';
+import { Chat, createComponents, startReply, visibleCode } from './chat';
+import { conversation, longestCode, reply } from './conversation';
 import { measureJourney } from './probe';
 import type { Sample } from './probe';
 
@@ -17,13 +18,17 @@ const themes = {
   night: { dark: 'nord', light: 'vitesse-light' },
 };
 
+const components = createComponents({ engine, theme: themes.day });
+
 type View =
   | { name: 'chat'; theme: keyof typeof themes }
   | { name: 'live'; code: string }
+  | { name: 'conversation' }
   | { name: 'home' };
 
 const chunkLength = 24;
 const chunkMs = 16;
+const deltaLength = 8;
 const typed = 'const total = items.map((item) => item.price * 2);\n';
 
 const sleep = async (ms: number) => {
@@ -43,6 +48,10 @@ const App = ({ view }: { view: View }) => {
         {view.code}
       </ShikiHighlighter>
     );
+  }
+
+  if (view.name === 'conversation') {
+    return <Chat components={components} />;
   }
 
   return conversation.map(({ code, language, prose }) => (
@@ -71,11 +80,12 @@ const show = (view: View) => {
 
 show({ name: 'home' });
 
-const blocks = () => [...main.querySelectorAll('pre.shiki')];
+const highlightedBlocks = (theme: keyof typeof themes = 'day') => [
+  ...main.querySelectorAll(`pre.shiki.${themes[theme].dark}`),
+];
 
 const chatIsHighlighted = (theme: keyof typeof themes) => () =>
-  blocks().filter((pre) => pre.classList.contains(themes[theme].dark))
-    .length === conversation.length;
+  highlightedBlocks(theme).length === conversation.length;
 
 const chat = async (
   theme: keyof typeof themes,
@@ -101,12 +111,44 @@ const grow = async (
       const code = from + text.slice(0, end);
 
       trackUpdate(
-        () => (blocks()[0]?.textContent.length ?? 0) >= code.length
+        () =>
+          (highlightedBlocks()[0]?.textContent.length ?? 0) >= code.length
       );
       show({ code, name: 'live' });
       await sleep(ms);
     }
   });
+
+const blocksLength = () =>
+  highlightedBlocks().reduce(
+    (sum, { textContent }) => sum + textContent.length,
+    0
+  );
+
+const streamReply = async () => {
+  const before = blocksLength();
+  const { push, end } = await startReply(main);
+
+  return await measureJourney(async (trackUpdate) => {
+    let previous = 0;
+
+    for (let at = 0; at < reply.length; at += deltaLength) {
+      const expected = visibleCode(
+        reply.slice(0, at + deltaLength)
+      ).length;
+
+      if (expected > previous) {
+        trackUpdate(() => blocksLength() - before >= expected);
+        previous = expected;
+      }
+
+      push(reply.slice(at, at + deltaLength));
+      await sleep(chunkMs);
+    }
+
+    end();
+  });
+};
 
 const settle = async (view: View) => {
   flushSync(() => {
@@ -149,6 +191,13 @@ const journeys = {
       await settle({ name: 'home' });
     },
     run: async () => await grow('', longestCode, chunkLength, chunkMs),
+  },
+  'chat with a model': {
+    prepare: async () => {
+      await chat('day');
+      await settle({ name: 'conversation' });
+    },
+    run: streamReply,
   },
   'switch theme': {
     prepare: async () => {
