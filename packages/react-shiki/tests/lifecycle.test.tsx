@@ -26,7 +26,7 @@ import {
   it,
   vi,
 } from 'vitest';
-import { useShikiHighlighter } from '../src/index';
+import { ShikiHighlighter, useShikiHighlighter } from '../src/index';
 import { useShikiHighlighter as useCoreHighlighter } from '../src/core';
 import type {
   HighlightCache,
@@ -622,6 +622,114 @@ describe('when something still has to load', () => {
 });
 
 describe('server rendering', () => {
+  it.each(['react', 'html'] as const)(
+    'preserves inline line breaks through %s hydration',
+    async (outputFormat) => {
+      const element = (
+        <ShikiHighlighter
+          language="javascript"
+          theme="github-dark"
+          highlighter={highlighter}
+          structure="inline"
+          outputFormat={outputFormat}
+        >
+          {'let a\r\n\r\nlet b'}
+        </ShikiHighlighter>
+      );
+
+      const container = document.createElement('div');
+      container.innerHTML = renderToString(element);
+      expect(container.querySelectorAll('br')).toHaveLength(2);
+      expect(container.querySelector('pre')).toBeNull();
+
+      const errors: unknown[] = [];
+
+      const root = await act(async () =>
+        hydrateRoot(container, element, {
+          onRecoverableError: (error) => {
+            errors.push(error);
+          },
+        })
+      );
+
+      expect(errors).toStrictEqual([]);
+      expect(container.querySelector('span[style]')).not.toBeNull();
+      expect(container.querySelectorAll('br')).toHaveLength(2);
+      act(() => {
+        root.unmount();
+      });
+    }
+  );
+
+  it.each<['react' | 'html']>([['react'], ['html']])(
+    'hydrates plain code with a populated %s cache',
+    async (outputFormat) => {
+      const cache = new Map();
+      const code = '<script>alert(1)</script>\r\n\r\nlet b';
+
+      const element = (
+        <ShikiHighlighter
+          language="javascript"
+          theme="github-dark"
+          highlighter={highlighter}
+          cache={cache}
+          outputFormat={outputFormat}
+          showLineNumbers
+          startingLineNumber={5}
+          highlightLineNumbers={[7]}
+        >
+          {code}
+        </ShikiHighlighter>
+      );
+
+      render(element).unmount();
+      expect(cache.size).toBe(1);
+
+      const container = document.createElement('div');
+      container.innerHTML = renderToString(element);
+
+      const content = container.querySelector('[data-slot="content"]');
+      expect(Boolean(content)).toBe(outputFormat === 'html');
+      expect(container.querySelector('pre')?.style.backgroundColor).toBe(
+        ''
+      );
+      expect(container.querySelector('script')).toBeNull();
+      expect(container.querySelector('code')?.textContent).toBe(
+        code.replaceAll('\r', '')
+      );
+      expect(container.querySelectorAll('.rs-line-number')).toHaveLength(
+        3
+      );
+      expect(
+        container.querySelector('.rs-highlighted-line')?.textContent
+      ).toBe('let b');
+      expect(container.querySelector('.github-dark')).toBeNull();
+
+      const mismatches: unknown[] = [];
+
+      const root = await act(async () =>
+        hydrateRoot(container, element, {
+          onRecoverableError: (error) => {
+            mismatches.push(error);
+          },
+        })
+      );
+
+      expect(mismatches).toStrictEqual([]);
+      expect(container.querySelector('[data-slot="content"]')).toBe(
+        content
+      );
+      expect(container.querySelector('.github-dark')).not.toBeNull();
+      expect(container.querySelectorAll('.rs-line-number')).toHaveLength(
+        3
+      );
+
+      act(() => {
+        root.unmount();
+      });
+    }
+  );
+
   it('hydrates without a mismatch, then highlights once', async () => {
     const tokenize = vi.spyOn(highlighter, 'codeToTokens');
     const element = <Core code="let a" highlighter={highlighter} />;

@@ -61,7 +61,7 @@ describe("engine: 'javascript' (every test uses it: the singleton highlighter ke
 
     await waitFor(() => {
       expect(container.textContent).toContain('const c = 3;');
-      expect(container.querySelector('pre')).not.toBeNull();
+      expect(container.querySelector('pre.github-dark')).not.toBeNull();
     });
   });
 });

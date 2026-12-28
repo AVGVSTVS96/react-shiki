@@ -120,7 +120,7 @@ const mergeWhitespace = (line: ThemedToken[]): ThemedToken[] => {
 
 const toReact = (tree: Nodes): ReactElement =>
   // oxlint-disable-next-line typescript/no-unsafe-return -- toJsxRuntime returns the global JSX.Element, which React 19's types no longer declare
-  toJsxRuntime(tree, { Fragment, jsx, jsxs });
+  toJsxRuntime(tree, { Fragment, jsx, jsxs, ignoreInvalidStyle: true });
 
 const toReactStyle = (
   styles: Record<string, string>
@@ -169,15 +169,21 @@ const createElement = (
  * through the same HAST conversion Shiki's own output would.
  */
 const createPre = (
-  { bg, fg, rootStyle, themeName }: TokensResult,
-  { meta = {}, tabindex = '0', ...options }: CodeToHastOptions
+  {
+    meta = {},
+    tabindex = '0',
+    rootStyle,
+  }: Pick<CodeToHastOptions, 'meta' | 'tabindex' | 'rootStyle'>,
+  result?: TokensResult
 ): ReactElement => {
-  const properties: Properties = { class: `shiki ${themeName ?? ''}` };
+  const properties: Properties = {
+    class: result?.themeName ? `shiki ${result.themeName}` : 'shiki',
+  };
 
   const style =
-    options.rootStyle ??
     rootStyle ??
-    `background-color:${bg};color:${fg}`;
+    result?.rootStyle ??
+    (result ? `background-color:${result.bg};color:${result.fg}` : false);
 
   if (style !== false) {
     properties.style = style;
@@ -201,29 +207,35 @@ const createPre = (
   });
 };
 
-/**
- * Builds the element tree `toJsxRuntime(codeToHast(…))` would return, straight
- * from Shiki's tokens.
- */
-export const renderTokens = (
-  result: TokensResult,
-  shikiOptions: CodeToHastOptions,
-  {
+const renderToken = (token: ThemedToken, position: number) => {
+  const style = toReactStyle(
+    token.htmlStyle ?? getTokenStyleObject(token)
+  );
+
+  return createElement(
+    'span',
+    style ? { style } : {},
+    [token.content],
+    `span-${position}`
+  );
+};
+
+const renderBlock = (
+  pre: ReactElement,
+  source: string[] | ThemedToken[][],
+  options: HighlighterOptionsFor<OutputFormat>
+): ReactElement => {
+  const {
     highlightLineNumbers = [],
     showLineNumbers = false,
     startingLineNumber = 1,
-  }: HighlighterOptionsFor<OutputFormat>
-): ReactElement => {
+  } = options;
+
   const highlighted = new Set(
     highlightLineNumbers.filter(Number.isInteger)
   );
 
-  const lines = result.tokens.flatMap((line, index): ReactNode[] => {
-    const tokens =
-      shikiOptions.mergeWhitespaces === false
-        ? line
-        : mergeWhitespace(line);
-
+  const lines = source.flatMap((line, index): ReactNode[] => {
     const className = [
       'line',
       showLineNumbers && 'rs-line-number',
@@ -236,18 +248,12 @@ export const renderTokens = (
     const element = createElement(
       'span',
       { className },
-      tokens.map((token, position) => {
-        const style = toReactStyle(
-          token.htmlStyle ?? getTokenStyleObject(token)
-        );
-
-        return createElement(
-          'span',
-          style ? { style } : {},
-          [token.content],
-          `span-${position}`
-        );
-      }),
+      typeof line === 'string'
+        ? [line]
+        : (options.mergeWhitespaces === false
+            ? line
+            : mergeWhitespace(line)
+          ).map(renderToken),
       `span-${index}`
     );
 
@@ -276,11 +282,28 @@ export const renderTokens = (
   return jsx(Fragment, {
     // oxlint-disable-next-line react/no-clone-element -- the element was created right here, only to convert its attributes
     children: cloneElement(
-      createPre(result, shikiOptions),
+      pre,
       { key: 'pre-0' },
       createElement('code', codeProps, lines, 'code-0')
     ),
   });
+};
+
+export const renderPlainCode = (
+  code: string,
+  options: HighlighterOptionsFor<OutputFormat>
+): ReactElement => {
+  const lines = code.split(/\r?\n/u);
+
+  if (options.structure === 'inline') {
+    return jsx(Fragment, {
+      children: lines.flatMap((line, index): ReactNode[] =>
+        index === 0 ? [line] : [jsx('br', {}, index), line]
+      ),
+    });
+  }
+
+  return renderBlock(createPre(options), lines, options);
 };
 
 export const renderReact = (
@@ -288,11 +311,16 @@ export const renderReact = (
   code: string,
   shikiOptions: CodeToHastOptions,
   options: HighlighterOptionsFor<OutputFormat>
-): ReactElement =>
-  canRenderTokens(options)
-    ? renderTokens(
-        highlighter.codeToTokens(code, shikiOptions),
-        shikiOptions,
-        options
-      )
-    : toReact(highlighter.codeToHast(code, shikiOptions));
+): ReactElement => {
+  if (!canRenderTokens(options)) {
+    return toReact(highlighter.codeToHast(code, shikiOptions));
+  }
+
+  const result = highlighter.codeToTokens(code, shikiOptions);
+
+  return renderBlock(
+    createPre(shikiOptions, result),
+    result.tokens,
+    options
+  );
+};
