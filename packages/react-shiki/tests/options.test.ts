@@ -32,6 +32,7 @@ describe(buildShikiOptions, () => {
       {
         defaultColor: false,
         cssVariablePrefix: '--syntax-',
+        colorsRendering: 'none',
       }
     );
 
@@ -43,6 +44,7 @@ describe(buildShikiOptions, () => {
       },
       defaultColor: false,
       cssVariablePrefix: '--syntax-',
+      colorsRendering: 'none',
       transformers: [],
     });
   });

@@ -331,8 +331,8 @@ Commonly used:
 - `transformers`: modify the highlighting output with Shiki transformers (default: `[]`)
 - `decorations`: wrap ranges of highlighted tokens (default: `[]`)
 - `defaultColor`: default theme mode with multi-theme, `false` to disable (default: `'light'`)
+- `colorsRendering` controls multi-theme colors. Use `'css-vars'` (the default) for CSS variables or `'none'` for only the default color.
 - `cssVariablePrefix`: prefix for theme color CSS variables (default: `'--shiki-'`)
-- `colorsRendering`: `'css-vars'` or `'none'` to render only the default theme's colors (default: `'css-vars'`)
 - `langAlias`: map custom language names to bundled ones (default: `{}`)
 - `structure`: `'classic'` or `'inline'` HAST/HTML shape (default: `'classic'`)
 - `tabindex`: tab index of the code block (default: `0`)
@@ -672,122 +672,60 @@ You can customize them in your own CSS or by using the style prop on the compone
 
 ### Integration with react-markdown
 
-Create a component to handle syntax highlighting:
+Use `rehypeInlineCodeProperty` when streaming Markdown. It checks whether a `<code>` element is inside a `<pre>`, so an empty fenced block stays a block while the first line arrives.
+
+Define the renderers outside your component so React can reuse them. Let `ShikiHighlighter` supply the `<pre>` and remove only the final newline Markdown adds. This preserves indentation.
 
 ```tsx
-import ReactMarkdown from "react-markdown";
-import ShikiHighlighter, { isInlineCode } from "react-shiki";
+import type { ReactNode } from 'react';
+import Markdown from 'react-markdown';
+import type { Components } from 'react-markdown';
+import { rehypeInlineCodeProperty, ShikiHighlighter } from 'react-shiki';
+import type { Element } from 'react-shiki';
 
-const CodeHighlight = ({ className, children, node, ...props }) => {
-  const code = String(children).trim();
-  const match = className?.match(/language-(\w+)/);
-  const language = match ? match[1] : undefined;
-  const isInline = node ? isInlineCode(node) : undefined;
+const codeText = (node: Element) =>
+  node.children
+    .map((child) => (child.type === 'text' ? child.value : ''))
+    .join('')
+    .replace(/\n$/u, '');
 
-  return !isInline ? (
-    <ShikiHighlighter language={language} theme="github-dark" {...props}>
-      {code}
-    </ShikiHighlighter>
-  ) : (
-    <code className={className} {...props}>
-      {code}
-    </code>
-  );
+const components: Components = {
+  pre: ({ children }): ReactNode => children,
+  code({ node, className, children }) {
+    if (!node || node.properties.inline === true) {
+      return <code className={className}>{children}</code>;
+    }
+
+    const match = className?.match(/(?:^|\s)language-(?<name>\S+)/u);
+
+    return (
+      <ShikiHighlighter
+        language={match?.groups?.name}
+        theme="github-dark"
+      >
+        {codeText(node)}
+      </ShikiHighlighter>
+    );
+  },
 };
-```
 
-Pass the component to react-markdown as a code component:
-
-```tsx
-<ReactMarkdown
-  components={{
-    code: CodeHighlight,
-  }}
->
-  {markdown}
-</ReactMarkdown>
+export function Message({ text }: { text: string }) {
+  return (
+    <Markdown
+      components={components}
+      rehypePlugins={[rehypeInlineCodeProperty]}
+    >
+      {text}
+    </Markdown>
+  );
+}
 ```
 
 ### Handling Inline Code
 
-Prior to `9.0.0`, `react-markdown` exposed the `inline` prop to `code` 
-components which helped to determine if code is inline. This functionality was 
-removed in `9.0.0`. For your convenience, `react-shiki` provides two 
-ways to replicate this functionality and API.
+For complete messages, `isInlineCode(node)` is a simpler option. It checks for a line break in the text. Nonempty fenced blocks end in a newline, but empty fences have none, so the helper treats them as inline.
 
-**Method 1: Using the `isInlineCode` helper:**
-
-`react-shiki` exports `isInlineCode` which parses the `node` prop from `react-markdown` and identifies inline code by checking for the absence of newline characters:
-
-```tsx
-import ShikiHighlighter, { isInlineCode } from "react-shiki";
-
-const CodeHighlight = ({ className, children, node, ...props }) => {
-  const match = className?.match(/language-(\w+)/);
-  const language = match ? match[1] : undefined;
-
-  const isInline = node ? isInlineCode(node) : undefined;
-
-  return !isInline ? (
-    <ShikiHighlighter language={language} theme="github-dark" {...props}>
-      {String(children).trim()}
-    </ShikiHighlighter>
-  ) : (
-    <code className={className} {...props}>
-      {children}
-    </code>
-  );
-};
-```
-
-**Method 2: Using the `rehypeInlineCodeProperty` plugin:**
-
-`react-shiki` also exports `rehypeInlineCodeProperty`, a rehype plugin that 
-adds an `inline` prop to `react-markdown` code components. It works by checking 
-if `<code>` is nested within a `<pre>` tag; if not, it's considered inline code 
-and the `inline` prop is set to `true`.
-
-It's passed as a `rehypePlugin` to `react-markdown`:
-
-```tsx
-import ReactMarkdown from "react-markdown";
-import { rehypeInlineCodeProperty } from "react-shiki";
-
-<ReactMarkdown
-  rehypePlugins={[rehypeInlineCodeProperty]}
-  components={{
-    code: CodeHighlight,
-  }}
->
-  {markdown}
-</ReactMarkdown>;
-```
-
-Now `inline` can be accessed as a prop in the `code` component:
-
-```tsx
-const CodeHighlight = ({
-  inline,
-  className,
-  children,
-  node,
-  ...props
-}: CodeHighlightProps): JSX.Element => {
-  const match = className?.match(/language-(\w+)/);
-  const language = match ? match[1] : undefined;
-  const code = String(children).trim();
-
-  return !inline ? (
-    <ShikiHighlighter language={language} theme="github-dark" {...props}>
-      {code}
-    </ShikiHighlighter>
-  ) : (
-    <code className={className} {...props}>
-      {code}
-    </code>
-  );
-};
-```
+To use the helper, import `isInlineCode` in place of `rehypeInlineCodeProperty`, omit `rehypePlugins` and replace `node.properties.inline === true` with `isInlineCode(node)`.
 
 ## Performance
 

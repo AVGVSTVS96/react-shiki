@@ -116,6 +116,19 @@ describe('useShikiHighlighter Hook', () => {
       });
     });
 
+    it('keeps Markdown with unknown embedded languages readable', async () => {
+      const code = '```__proto__\nplain\n```';
+
+      const { container } = renderComponent({
+        code,
+        language: 'markdown',
+      });
+
+      await waitFor(() => {
+        expect(container.querySelector('code')?.textContent).toBe(code);
+      });
+    });
+
     it('falls back to plaintext for malformed custom language objects', async () => {
       const code = 'function test() { return true; }';
 
