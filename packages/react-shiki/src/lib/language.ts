@@ -1,3 +1,4 @@
+import { dequal } from 'dequal';
 import type { Language, PreloadLanguage } from './types';
 import { guessEmbeddedLanguages, isSpecialLang } from 'shiki/core';
 import type {
@@ -16,6 +17,36 @@ const toArray = <T>(value?: T | T[]): T[] => {
   }
 
   return Array.isArray(value) ? value : [value];
+};
+
+type Preloads = PreloadLanguage | PreloadLanguage[];
+
+/** A completed import renders its result even when the caller creates a
+ * new loader inline. On later renders a new loader means a new import.
+ */
+export const samePreloads = (
+  previous: Preloads,
+  next: Preloads,
+  completing: boolean
+): boolean => {
+  const before = toArray(previous);
+  const after = toArray(next);
+
+  return (
+    before.length === after.length &&
+    before.every((lang, i) => {
+      const other = after[i];
+
+      if (
+        (typeof lang === 'function' && typeof other === 'function') ||
+        (lang instanceof Promise && other instanceof Promise)
+      ) {
+        return completing || lang === other;
+      }
+
+      return dequal(lang, other);
+    })
+  );
 };
 
 /** Deferred `LanguageInput` forms (getter, promise, module, array) that shiki resolves itself */
@@ -92,11 +123,9 @@ interface LanguageResult {
  */
 export const resolveLanguage = (
   lang: Language,
-  customLanguages?: LanguageRegistration | LanguageRegistration[],
-  langAliases?: Record<string, string>,
-  preloadLanguages?: PreloadLanguage | PreloadLanguage[]
+  preloadLanguages?: Preloads,
+  langAliases?: Record<string, string>
 ): LanguageResult => {
-  const customLangs = toArray(customLanguages);
   const preloadLangs = toArray(preloadLanguages);
 
   const result = (
@@ -104,11 +133,7 @@ export const resolveLanguage = (
     primary?: Language
   ): LanguageResult => ({
     languageId,
-    langsToLoad: dedupeLanguages([
-      primary,
-      ...preloadLangs,
-      ...customLangs,
-    ]),
+    langsToLoad: dedupeLanguages([primary, ...preloadLangs]),
   });
 
   if (lang == null || (typeof lang === 'string' && !lang.trim())) {
@@ -125,8 +150,7 @@ export const resolveLanguage = (
   const matches = (str: string | undefined): boolean =>
     str?.toLowerCase() === query;
 
-  // Custom registrations (from both customLanguages and preloadLanguages)
-  const customMatch = [...customLangs, ...preloadLangs]
+  const customMatch = preloadLangs
     .filter(isRegistration)
     .find((candidate) => registrationMatches(candidate, matches));
 
@@ -172,15 +196,17 @@ export const isLoadableLanguage = <T extends string>(
   );
 };
 
-/**
- * Used in hook to resolve loaded language for highlighting.
- * Falls back to "plaintext" if not supported.
- */
+export const isLanguageLoaded = (
+  languageId: string,
+  loadedLanguages: string[]
+): boolean =>
+  isSpecialLang(languageId) || loadedLanguages.includes(languageId);
+
 export const resolveLoadedLanguage = (
   languageId: string,
   loadedLanguages: string[]
 ): string =>
-  isSpecialLang(languageId) || loadedLanguages.includes(languageId)
+  isLanguageLoaded(languageId, loadedLanguages)
     ? languageId
     : FALLBACK_LANGUAGE;
 

@@ -7,9 +7,6 @@ import '../styles/index.css';
 
 const injected = new Set<string>();
 
-const useStyleInsertionEffect =
-  React.useInsertionEffect ?? React.useLayoutEffect;
-
 const inject = (css: string, key: string) => {
   if (injected.has(key) || typeof document === 'undefined') {
     return;
@@ -32,14 +29,14 @@ const inject = (css: string, key: string) => {
 
 /** Installs component styles before layout without triggering a render. */
 export const useComponentStyles = () => {
-  useStyleInsertionEffect(() => {
+  React.useInsertionEffect(() => {
     inject(componentCss, 'component');
   }, []);
 };
 
 /** Installs line-number/highlight styles only when those options are used. */
 export const useFeatureStyles = (enabled: boolean) => {
-  useStyleInsertionEffect(() => {
+  React.useInsertionEffect(() => {
     if (enabled) {
       inject(featuresCss, 'features');
     }

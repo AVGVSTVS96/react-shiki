@@ -226,19 +226,11 @@ describe(resolveLanguage, () => {
     });
   });
 
-  it('matches custom language from preloadLanguages', () => {
+  it('deduplicates repeated preloaded grammars', () => {
     expect(
-      resolveLanguage('my-language', undefined, undefined, customLanguage)
-    ).toEqual({
-      languageId: 'my-language',
-      langsToLoad: [customLanguage],
-    });
-  });
-
-  it('merges preloadLanguages and customLanguages without duplicates', () => {
-    expect(
-      resolveLanguage('typescript', customLanguage, undefined, [
+      resolveLanguage('typescript', [
         'javascript',
+        customLanguage,
         customLanguage,
       ])
     ).toEqual({
@@ -248,11 +240,7 @@ describe(resolveLanguage, () => {
   });
 
   it('passes dynamic imports through to the factory', () => {
-    expect(
-      resolveLanguage('my-language', undefined, undefined, [
-        grammarImport,
-      ])
-    ).toEqual({
+    expect(resolveLanguage('my-language', [grammarImport])).toEqual({
       languageId: 'my-language',
       langsToLoad: ['my-language', grammarImport],
     });
@@ -260,7 +248,7 @@ describe(resolveLanguage, () => {
 
   it('dedupes dynamic imports by reference', () => {
     expect(
-      resolveLanguage('typescript', undefined, undefined, [
+      resolveLanguage('typescript', [
         grammarImport,
         grammarImport,
         otherImport,
@@ -273,7 +261,7 @@ describe(resolveLanguage, () => {
 
   it('dedupes repeated preload string ids while preserving order', () => {
     expect(
-      resolveLanguage('typescript', undefined, undefined, [
+      resolveLanguage('typescript', [
         'javascript',
         'javascript',
         'typescript',

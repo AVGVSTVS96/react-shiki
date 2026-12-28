@@ -55,7 +55,7 @@ export type {
  * );
  * ```
  *
- * Web bundle (~3.8MB minified, 695KB gzipped). For other bundles: `react-shiki` or `react-shiki/core`
+ * The web bundle includes Shiki’s web languages.
  */
 export const useShikiHighlighter: UseShikiHighlighter = (
   code,

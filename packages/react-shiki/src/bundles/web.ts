@@ -1,7 +1,5 @@
-import {
-  getSingletonHighlighter,
-  bundledLanguages,
-} from 'shiki/bundle/web';
+import { makeSingletonHighlighter } from 'shiki/core';
+import { createHighlighter, bundledLanguages } from 'shiki/bundle/web';
 import { bundledHighlighterFactory } from './factory';
 
 /**
@@ -10,6 +8,6 @@ import { bundledHighlighterFactory } from './factory';
  * fraction of the full bundle's size.
  */
 export const createWebHighlighter = bundledHighlighterFactory(
-  getSingletonHighlighter,
+  makeSingletonHighlighter(createHighlighter),
   bundledLanguages
 );

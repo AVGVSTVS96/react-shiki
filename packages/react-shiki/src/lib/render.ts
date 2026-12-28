@@ -37,7 +37,6 @@ const tokenOptions = new Set<string>([
   'colorReplacements',
   'colorsRendering',
   'cssVariablePrefix',
-  'customLanguages',
   'data',
   'defaultColor',
   'delay',
