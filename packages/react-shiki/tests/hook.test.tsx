@@ -435,9 +435,7 @@ describe('useShikiHighlighter Hook', () => {
     it('tolerates a fresh factory arrow on every render', async () => {
       const highlighter = createMarkdownHighlighter();
 
-      const UnstableFactoryHarness = ({ tick }: { tick: number }) => {
-        void tick;
-
+      const UnstableFactoryHarness = () => {
         const freshFactoryLikeCoreEntry = async () => highlighter;
 
         const highlighted = useBaseHook(
@@ -451,7 +449,7 @@ describe('useShikiHighlighter Hook', () => {
         return <div data-testid="out">{highlighted ?? ''}</div>;
       };
 
-      const { rerender } = render(<UnstableFactoryHarness tick={0} />);
+      const { rerender } = render(<UnstableFactoryHarness />);
 
       await waitFor(() => {
         expect(highlighter.codeToHtml).toHaveBeenCalledWith(
@@ -460,9 +458,9 @@ describe('useShikiHighlighter Hook', () => {
         );
       });
 
-      rerender(<UnstableFactoryHarness tick={1} />);
-      rerender(<UnstableFactoryHarness tick={2} />);
-      rerender(<UnstableFactoryHarness tick={3} />);
+      rerender(<UnstableFactoryHarness />);
+      rerender(<UnstableFactoryHarness />);
+      rerender(<UnstableFactoryHarness />);
 
       await act(async () => {
         await delay(50);

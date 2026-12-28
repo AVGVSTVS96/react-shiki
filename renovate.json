@@ -27,6 +27,15 @@
       "matchPackageNames": ["*"]
     },
     {
+      "matchDatasources": ["npm"],
+      "minimumReleaseAge": "1 day"
+    },
+    {
+      "description": "Keep the Shiki range compatible with applications that supply their own highlighter.",
+      "matchPackageNames": ["shiki"],
+      "rangeStrategy": "update-lockfile"
+    },
+    {
       "description": "The MDX language-service plugin requires the TypeScript 6 JavaScript compiler API.",
       "matchFileNames": ["apps/playground/package.json"],
       "matchPackageNames": ["typescript"],
