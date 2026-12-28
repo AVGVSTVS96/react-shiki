@@ -1,5 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { act, render, waitFor } from '@testing-library/react';
+import { ShikiHighlighter as Web } from '../src/web';
+import { createJavaScriptRegexEngine } from 'shiki/engine/javascript';
 import { useShikiHighlighter, ShikiHighlighter } from '../src/index';
 
 const HookHarness = () => {
@@ -13,7 +15,7 @@ const HookHarness = () => {
   return <div data-testid="out">{out}</div>;
 };
 
-describe("engine: 'javascript' (every test uses it: the singleton highlighter keeps the first highlight's engine)", () => {
+describe('JavaScript engine', () => {
   it('highlights via the hook', async () => {
     const { getByTestId } = render(<HookHarness />);
     await waitFor(() => {
@@ -63,5 +65,85 @@ describe("engine: 'javascript' (every test uses it: the singleton highlighter ke
       expect(container.textContent).toContain('const c = 3;');
       expect(container.querySelector('pre.github-dark')).not.toBeNull();
     });
+  });
+});
+
+describe('shared bundle engine', () => {
+  it('warns once for conflicting requests even on a cache hit', async () => {
+    const warn = vi.spyOn(console, 'warn');
+    const cache = new Map();
+    const props = { cache, language: 'tsx', theme: 'github-dark' };
+    const code = 'const value = 1';
+
+    const first = render(
+      <ShikiHighlighter {...props}>{code}</ShikiHighlighter>
+    );
+
+    await first.findByText('const');
+    first.unmount();
+
+    vi.stubEnv('NODE_ENV', 'production');
+
+    try {
+      const production = render(
+        <ShikiHighlighter {...props} engine="oniguruma">
+          {code}
+        </ShikiHighlighter>
+      );
+
+      expect(production.getByText('const')).toBeInTheDocument();
+      expect(warn).not.toHaveBeenCalled();
+      production.unmount();
+    } finally {
+      vi.unstubAllEnvs();
+    }
+
+    const next = render(
+      <ShikiHighlighter {...props} engine="oniguruma">
+        {code}
+      </ShikiHighlighter>
+    );
+
+    expect(next.getByText('const')).toBeInTheDocument();
+    expect(warn).toHaveBeenCalledExactlyOnceWith(
+      expect.stringContaining('first engine')
+    );
+    next.rerender(
+      <ShikiHighlighter {...props} engine="oniguruma">
+        let x
+      </ShikiHighlighter>
+    );
+    expect(warn).toHaveBeenCalledOnce();
+    next.unmount();
+    warn.mockRestore();
+  });
+
+  it('keeps the web bundle independent and ignores unused custom engines', async () => {
+    const warn = vi.spyOn(console, 'warn');
+    const engine = createJavaScriptRegexEngine();
+    const scan = vi.spyOn(engine, 'createScanner');
+    const props = { language: 'tsx', theme: 'github-dark' };
+
+    const view = render(
+      <Web {...props} engine="oniguruma">
+        let a
+      </Web>
+    );
+
+    await view.findByText('let');
+    view.rerender(<Web {...props}>let b</Web>);
+    expect(warn).not.toHaveBeenCalled();
+    view.rerender(
+      <Web {...props} language="python" engine={engine}>
+        def f(): pass
+      </Web>
+    );
+    await view.findByText('def');
+    expect(scan).not.toHaveBeenCalled();
+    expect(warn).toHaveBeenCalledExactlyOnceWith(
+      expect.stringContaining('first engine')
+    );
+    view.unmount();
+    vi.restoreAllMocks();
   });
 });

@@ -31,13 +31,23 @@ const { values: flags } = parseArgs({
   options: {
     control: { type: 'boolean', default: false },
     counts: { type: 'boolean', default: false },
-    engine: { type: 'string', default: 'oniguruma' },
+    engine: { type: 'string', default: 'default' },
     journey: { type: 'string', multiple: true, default: journeys },
     runs: { type: 'string', default: '10' },
     slowdown: { type: 'string', default: '4' },
     variant: { type: 'string', default: 'workspace' },
   },
 });
+
+if (!['default', 'javascript', 'oniguruma'].includes(flags.engine)) {
+  throw new Error('Expected --engine default, javascript or oniguruma');
+}
+
+console.log(
+  flags.engine === 'default'
+    ? 'Using each build’s default engine'
+    : `Using the ${flags.engine} engine`
+);
 
 interface Measured extends Sample {
   busyMs: number;

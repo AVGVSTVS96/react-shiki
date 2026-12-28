@@ -10,7 +10,7 @@ const loaders: Record<EngineName, () => Promise<RegexEngine>> = {
     const { createJavaScriptRegexEngine } =
       await import('shiki/engine/javascript');
 
-    return createJavaScriptRegexEngine();
+    return createJavaScriptRegexEngine({ forgiving: true });
   },
   oniguruma: async () => {
     const { createOnigurumaEngine } =
@@ -22,14 +22,14 @@ const loaders: Record<EngineName, () => Promise<RegexEngine>> = {
 
 /**
  * Resolves a named engine to a lazily created, cached instance.
- * Engine instances and undefined pass through untouched.
+ * Omitting the engine selects JavaScript. Custom instances pass through.
  *
  * The cache makes named engines referentially stable across renders and
  * call sites, unlike inline `createJavaScriptRegexEngine()` calls.
  */
 export const resolveEngine = (
-  engine: EngineName | Awaitable<RegexEngine> | undefined
-): Awaitable<RegexEngine> | undefined => {
+  engine: EngineName | Awaitable<RegexEngine> = 'javascript'
+): Awaitable<RegexEngine> => {
   if (typeof engine !== 'string') {
     return engine;
   }

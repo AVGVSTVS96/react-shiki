@@ -40,6 +40,52 @@ const loaded = new WeakMap<
   }
 >();
 
+const selections = new WeakMap<
+  HighlighterFactory,
+  {
+    engine: NonNullable<HighlighterOptions['engine']>;
+    warned: boolean;
+  }
+>();
+
+const isDevelopment = () => {
+  // Bundlers replace this expression directly. Browser ESM may have no process.
+  try {
+    return process.env.NODE_ENV !== 'production';
+  } catch {
+    return false;
+  }
+};
+
+export const warnEngineConflict = (
+  factory: HighlighterFactory,
+  { highlighter, engine }: HighlighterSource
+) => {
+  if (highlighter || engine === undefined) {
+    return;
+  }
+
+  const selected = selections.get(factory);
+
+  if (
+    selected &&
+    !selected.warned &&
+    selected.engine !== engine &&
+    isDevelopment()
+  ) {
+    selected.warned = true;
+
+    const advice =
+      typeof engine === 'string'
+        ? 'Omit the engine prop to reuse it.'
+        : 'Create the engine once at module scope and reuse the same instance.';
+
+    console.warn(
+      `[react-shiki] This bundle kept the first engine it loaded. ${advice} Pass a custom highlighter to use a different engine.`
+    );
+  }
+};
+
 const areThemesReady = (
   themesToLoad: Theme[],
   loadedThemes: string[],
@@ -62,11 +108,30 @@ export const loadHighlighter = async (
     return provided;
   }
 
-  const highlighter = await factory(
-    langsToLoad,
-    themesToLoad,
-    resolveEngine(engine)
-  );
+  // Choose before awaiting so concurrent first loads agree, without
+  // importing a second engine that Shiki would ignore.
+  const selected = selections.get(factory) ?? {
+    engine: engine ?? 'javascript',
+    warned: false,
+  };
+
+  selections.set(factory, selected);
+
+  // Shiki retains the first initialization promise, including failures.
+  // Resolve the engine first so a failed import can be retried.
+  let instance;
+
+  try {
+    instance = await resolveEngine(selected.engine);
+  } catch (error) {
+    if (selections.get(factory) === selected) {
+      selections.delete(factory);
+    }
+
+    throw error;
+  }
+
+  const highlighter = await factory(langsToLoad, themesToLoad, instance);
 
   await highlighter.loadLanguage(
     ...getEmbeddedLanguages(code, languageId, highlighter)

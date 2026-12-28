@@ -182,13 +182,6 @@ describe(canRenderTokens, () => {
       colorReplacements: {},
       colorsRendering: 'css-vars',
       cssVariablePrefix: '--a-',
-      // oxlint-disable-next-line typescript/no-deprecated -- deprecated, but still honored
-      customLanguages: {
-        name: 'a',
-        scopeName: 'a',
-        patterns: [],
-        repository: {},
-      },
       data: {},
       defaultColor: 'dark',
       delay: 10,
