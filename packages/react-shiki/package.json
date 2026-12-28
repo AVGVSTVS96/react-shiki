@@ -67,7 +67,7 @@
     "clsx": "^2.1.1",
     "dequal": "^2.0.3",
     "hast-util-to-jsx-runtime": "^2.3.7",
-    "shiki": "^4.8.2",
+    "shiki": "^4.5.0",
     "unist-util-visit": "^5.2.0"
   },
   "devDependencies": {

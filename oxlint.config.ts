@@ -65,6 +65,7 @@ export default defineConfig({
       plugins: ['vitest'],
       rules: {
         'vitest/max-expects': 'off',
+        'vitest/padding-around-expect-groups': 'off',
         'vitest/prefer-strict-equal': 'off',
         'vitest/prefer-to-be-falsy': 'off',
         'vitest/prefer-to-be-truthy': 'off',
