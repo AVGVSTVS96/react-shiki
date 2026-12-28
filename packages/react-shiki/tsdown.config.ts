@@ -16,7 +16,7 @@ export default defineConfig((options) => {
     clean: !dev,
     css: { minify: true },
     deps: {
-      onlyBundle: ['@types/hast', '@types/unist'],
+      onlyBundle: [],
     },
     publint: true,
     attw: {

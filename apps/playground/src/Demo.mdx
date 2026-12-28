@@ -1,4 +1,5 @@
 import Shiki from 'react-shiki';
+import markdownExample from './markdown.tsx?raw';
 import mcfunction from './assets/mcfunction.tmLanguage.json';
 import bosque from './assets/bosque.tmLanguage.json';
 
@@ -247,28 +248,11 @@ function greet(name) {
 ### Integration with react-markdown
 [View docs →](https://github.com/avgvstvs96/react-shiki#integration-with-react-markdown)
 
+Keep inline code in the text and preserve indentation inside fenced blocks.
+The plugin also recognizes an empty block before the first line arrives.
+
 <ShikiHighlighter language="tsx" theme="catppuccin-mocha">
-{`
-import ReactMarkdown from "react-markdown";
-import ShikiHighlighter, { isInlineCode } from "react-shiki";
-
-const CodeHighlight = ({ className, children, node, ...props }) => {
-    const code = String(children).trim();
-    const match = className?.match(/language-(\\w+)/);
-    const language = match ? match[1] : undefined;
-    const isInline = node ? isInlineCode(node) : undefined;
-
-    return !isInline ? (
-        <ShikiHighlighter language={language} theme="catppuccin-mocha" {...props}>
-            {code}
-        </ShikiHighlighter>
-    ) : (
-        <code className={className} {...props}>
-            {code}
-        </code>
-    );
-};
-`.trim()}
+{markdownExample.trimEnd()}
 </ShikiHighlighter>
 
 ### Custom Transformers

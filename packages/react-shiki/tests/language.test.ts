@@ -36,6 +36,9 @@ describe(isLoadableLanguage, () => {
   });
 
   it('returns false for unknown language strings', () => {
+    expect(isLoadableLanguage('constructor', bundledLanguages)).toBe(
+      false
+    );
     expect(isLoadableLanguage('unknownlang', bundledLanguages)).toBe(
       false
     );

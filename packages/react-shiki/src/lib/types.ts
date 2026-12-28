@@ -142,7 +142,7 @@ interface ReactShikiOptions {
    *   createHighlighterCore,
    *   createOnigurumaEngine,
    *   useShikiHighlighter
-   * } from "react-shiki";
+   * } from "react-shiki/core";
    *
    * const customHighlighter = await createHighlighterCore({
    *   themes: [
@@ -204,7 +204,7 @@ interface HighlighterOptions
     ReactShikiOptions,
     Pick<
       CodeOptionsMultipleThemes<BundledTheme>,
-      'defaultColor' | 'cssVariablePrefix'
+      'defaultColor' | 'cssVariablePrefix' | 'colorsRendering'
     >,
     Omit<CodeToHastOptions, 'lang' | 'theme' | 'themes'>,
     Pick<BundledHighlighterOptions<string, string>, 'langAlias'> {}
