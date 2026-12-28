@@ -9,5 +9,5 @@
   "linked": [],
   "access": "public",
   "baseBranch": "main",
-  "ignore": ["playground"]
+  "ignore": ["playground", "bench"]
 }

@@ -1,3 +1,4 @@
+import { useCallback } from 'react';
 import { useHighlight } from './lib/hook';
 import { validateCoreHighlighter } from './bundles/core';
 import type { UseShikiHighlighter } from './lib/types';
@@ -84,7 +85,7 @@ export const useShikiHighlighter: UseShikiHighlighter = (
       ...options,
       highlighter,
     },
-    async () => highlighter
+    useCallback(async () => highlighter, [highlighter])
   );
 };
 

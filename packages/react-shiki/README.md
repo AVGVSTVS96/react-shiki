@@ -36,7 +36,9 @@ A performant client-side syntax highlighting component and hook for React, built
     - [Integration with react-markdown](#integration-with-react-markdown)
     - [Handling Inline Code](#handling-inline-code)
   - [Performance](#performance)
+    - [Rendering Performance](#rendering-performance)
     - [Throttling Real-time Highlighting](#throttling-real-time-highlighting)
+    - [Caching Across Remounts](#caching-across-remounts)
 <!--toc:end-->
 
 ## Features
@@ -340,15 +342,16 @@ Commonly used:
 
 The `ShikiHighlighter` component offers minimal built-in styling and customization options out-of-the-box:
 
-| Prop               | Type      | Default | Description                                                |
-| ------------------ | --------- | ------- | ---------------------------------------------------------- |
-| `showLanguage`     | `boolean` | `true`  | Displays language label in top-right corner                |
-| `addDefaultStyles` | `boolean` | `true`  | Adds minimal default styling to the highlighted code block |
-| `as`               | `string`  | `'div'` | Component's Root HTML element                              |
-| `className`        | `string`  | -       | Custom class name for the code block                       |
-| `langClassName`    | `string`  | -       | Class name for styling the language label                  |
-| `style`            | `object`  | -       | Inline style object for the code block                     |
-| `langStyle`        | `object`  | -       | Inline style object for the language label                 |
+| Prop               | Type        | Default    | Description                                                |
+| ------------------ | ----------- | ---------- | ---------------------------------------------------------- |
+| `fallback`         | `ReactNode` | Plain code | Content shown until the first highlight is ready           |
+| `showLanguage`     | `boolean`   | `true`     | Displays language label in top-right corner                |
+| `addDefaultStyles` | `boolean`   | `true`     | Adds minimal default styling to the highlighted code block |
+| `as`               | `string`    | `'div'`    | Component's Root HTML element                              |
+| `className`        | `string`    | -          | Custom class name for the code block                       |
+| `langClassName`    | `string`    | -          | Class name for styling the language label                  |
+| `style`            | `object`    | -          | Inline style object for the code block                     |
+| `langStyle`        | `object`    | -          | Inline style object for the language label                 |
 
 ### Embedded Language Highlighting
 
@@ -583,17 +586,21 @@ const highlightedCode = useShikiHighlighter(code, "indents", "github-dark", {
 
 ### Custom Transformers
 
+React can retry a render, so keep transformers and decoration callbacks free of side effects. Define the array outside the component or use `useMemo` if your callbacks depend on props. Recreating a callback on each render makes react-shiki highlight the block again.
+
 ```tsx
 import { customTransformer } from "../utils/shikiTransformers";
 
+const transformers = [customTransformer];
+
 // Component
-<ShikiHighlighter language="tsx" transformers={[customTransformer]}>
+<ShikiHighlighter language="tsx" theme="github-dark" transformers={transformers}>
   {code.trim()}
 </ShikiHighlighter>
 
 // Hook
 const highlightedCode = useShikiHighlighter(code, "tsx", "github-dark", {
-  transformers: [customTransformer],
+  transformers,
 });
 ```
 
@@ -722,9 +729,26 @@ To use the helper, import `isInlineCode` in place of `rehypeInlineCodeProperty`,
 
 ## Performance
 
+### Rendering Performance
+
+On React 18 and later, blocks with a loaded language and named theme can appear highlighted on the first render. React 16 and 17 wait until the component mounts.
+
+While the first highlight loads, `ShikiHighlighter` shows plain code with the same line numbering and highlighted lines. Server-rendered pages include that code in the initial HTML. Import `react-shiki/css` in your app to apply the default styles before hydration.
+
+Pass `fallback={null}` to leave the code area empty or `fallback={<Skeleton />}` to show a placeholder. The language label stays visible unless you set `showLanguage={false}`. The hook returns `null` until the first highlight is ready.
+
+> [!IMPORTANT]
+> The default fallback displays the original source before transformers run. If a transformer hides content, remove it from the source first or supply a safe fallback.
+
+When you change languages or themes, the previous highlight stays visible while new assets load.
+
+Highlighting large amounts of code is still CPU-bound. When mounting many blocks at once, consider wrapping the update in a React [transition](https://react.dev/reference/react/startTransition) so React can yield between blocks.
+
+By default, react-shiki builds React elements directly from Shiki tokens. It uses Shiki's full markup pipeline for transformers, decorations, inline output, `mergeWhitespaces: 'never'` and `mergeSameStyleTokens: true`.
+
 ### Throttling Real-time Highlighting
 
-To reduce highlighting work for frequently changing code:
+Set `delay` to the minimum interval between highlights in milliseconds. The first highlight runs on the next timer tick. During the interval, the previous highlight stays visible until the latest update is ready. Cache hits are immediate.
 
 ```tsx
 // With the component
@@ -740,7 +764,7 @@ const highlightedCode = useShikiHighlighter(code, "tsx", "github-dark", {
 
 ### Caching Across Remounts
 
-Lists that remount their content, like chat transcripts when switching threads or virtualized lists while scrolling, highlight every code block again by default. Pass a `Map` as `cache` and unchanged blocks paint on their first render instead:
+Share a `Map` across blocks to reuse highlights when switching conversations or scrolling through a virtualized list.
 
 ```tsx
 const cache = new Map();
@@ -750,9 +774,9 @@ const cache = new Map();
 </ShikiHighlighter>
 ```
 
-- A block's output is stored when it unmounts, so the partial code of a streaming block is never cached.
-- Entries are keyed by code, language, theme and options, so blocks with different settings can share one cache. Transformers are told apart by `name`, so give blocks with different transformers of the same name their own cache.
-- The cache is yours: keep one per app or per conversation and `clear()` it when that content goes away.
+Each block stores its last displayed highlight on unmount. Intermediate updates while the block stays mounted never fill the cache. Custom transformers and decoration callbacks bypass the cache because their output can depend on other values.
+
+Keep a cache per app or conversation. Call `cache.clear()` when you discard that content or replace a grammar or theme on a custom highlighter.
 
 ---
 

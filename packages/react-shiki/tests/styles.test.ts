@@ -1,12 +1,24 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { UseShikiHighlighter } from '../src/lib/types';
-import { createFakeHighlighter } from './fakes';
+import { createHighlighterCoreSync } from 'shiki/core';
+import { createJavaScriptRegexEngine } from 'shiki/engine/javascript';
+import githubDark from 'shiki/themes/github-dark.mjs';
 
 const noopHook: UseShikiHighlighter = () => null;
 
-const fakeHighlighter = createFakeHighlighter();
+await Promise.all([
+  import('../src/lib/component'),
+  import('../src/lib/hook'),
+  import('@testing-library/react'),
+  import('react'),
+]);
 
-const fakeFactory = async () => fakeHighlighter;
+const highlighter = createHighlighterCoreSync({
+  engine: createJavaScriptRegexEngine(),
+  themes: [githubDark],
+});
+
+const factory = async () => highlighter;
 
 class FakeSheet {
   cssText = '';
@@ -135,8 +147,8 @@ describe('scoped style injection', () => {
         'code',
         'text',
         'github-dark',
-        { highlighter: fakeHighlighter },
-        fakeFactory
+        { highlighter },
+        factory
       )
     );
     await settle();
@@ -157,8 +169,8 @@ describe('scoped style injection', () => {
           'code',
           'text',
           'github-dark',
-          { highlighter: fakeHighlighter, showLineNumbers },
-          fakeFactory
+          { highlighter, showLineNumbers },
+          factory
         ),
       { initialProps: { showLineNumbers: false } }
     );
@@ -203,8 +215,8 @@ describe('scoped style injection', () => {
         'code',
         'text',
         'github-dark',
-        { highlighter: fakeHighlighter, highlightLineNumbers: [1] },
-        fakeFactory
+        { highlighter, highlightLineNumbers: [1] },
+        factory
       )
     );
     await settle();
@@ -249,8 +261,8 @@ describe('scoped style injection', () => {
         'code',
         'text',
         'github-dark',
-        { highlighter: fakeHighlighter, showLineNumbers: true },
-        fakeFactory
+        { highlighter, showLineNumbers: true },
+        factory
       )
     );
     renderHook(() =>
@@ -258,8 +270,8 @@ describe('scoped style injection', () => {
         'more code',
         'text',
         'github-dark',
-        { highlighter: fakeHighlighter, showLineNumbers: true },
-        fakeFactory
+        { highlighter, showLineNumbers: true },
+        factory
       )
     );
     await settle();
